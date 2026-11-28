@@ -3,6 +3,9 @@ clear;
 clc;
 close all;
 
+figure_open = false;
+figure_count = 0;
+
 %% 1. ADD FUNCTION FOLDER TO MATLAB PATH
 
 addpath("functions");
@@ -66,7 +69,8 @@ step_results = cell(2, length(step_sizes));
 % Loop through both pumps
 for pump = 1:2
 
-    figure;
+    fig = figure('Visible', 'off');
+    figure_count = figure_count + 1;
     tiledlayout(1,2);
 
     sgtitle(sprintf('Deterministic step responses - Pump F_%d', pump));
@@ -118,6 +122,8 @@ for pump = 1:2
 
     nexttile(2);
     legend('Location','best');
+
+    saveProblem4Figure(fig, figure_open, figure_count);
 end
 
 
@@ -151,7 +157,8 @@ for noise_level = 1:3
     % Loop through both pumps
     for pump = 1:2
 
-        figure;
+        fig = figure('Visible', 'off');
+        figure_count = figure_count + 1;
         tiledlayout(1,2);
 
         sgtitle(sprintf('%s-noise step responses - Pump F_%d', ...
@@ -204,6 +211,7 @@ for noise_level = 1:3
         nexttile(2);
         legend('Location','best');
 
+        saveProblem4Figure(fig, figure_open, figure_count);
     end
 end
 
@@ -251,7 +259,8 @@ end
 
 for pump = 1:2
 
-    figure;
+    fig = figure('Visible', 'off');
+    figure_count = figure_count + 1;
     tiledlayout(1,2);
 
     sgtitle(sprintf('Deterministic normalized step responses - Pump F_%d',pump));
@@ -279,6 +288,8 @@ for pump = 1:2
         legend('Location','best');
 
     end
+
+    saveProblem4Figure(fig, figure_open, figure_count);
 end
 
 
@@ -288,7 +299,8 @@ for pump = 1:2
 
     for noise_level = 1:3
 
-        figure;
+        fig = figure('Visible', 'off');
+        figure_count = figure_count + 1;
         tiledlayout(1,2);
 
         sgtitle(sprintf('%s-noise normalized step responses - Pump F_%d', ...
@@ -317,6 +329,8 @@ for pump = 1:2
             legend('Location','best');
 
         end
+
+        saveProblem4Figure(fig, figure_open, figure_count);
     end
 end
 
@@ -423,7 +437,8 @@ for i = 1:3
     % Calculate all four fitted responses
     y_fit = sharedTransferStepResponse(params,t);
 
-    figure;
+    fig = figure('Visible', 'off');
+    figure_count = figure_count + 1;
     tiledlayout(2,2);
 
     sgtitle(sprintf('Deterministic transfer-function model - %.0f%% step', ...
@@ -473,6 +488,7 @@ for i = 1:3
     title('Pump F_2 to Tank h_2');
     legend('Simulated','Shared model','Location','best');
 
+    saveProblem4Figure(fig, figure_open, figure_count);
 end
 
 
@@ -540,7 +556,8 @@ disp(estimated_params_stochastic);
 
 % PLOT STOCHASTIC DATA AND SHARED FITTED MODELS
 
-figure;
+fig = figure('Visible', 'off');
+figure_count = figure_count + 1;
 tiledlayout(1,2);
 
 sgtitle('Medium-noise stochastic responses and shared models - Pump F_1');
@@ -584,6 +601,8 @@ for tank = 1:2
     legend('Location','best');
 
 end
+
+saveProblem4Figure(fig, figure_open, figure_count);
 
 %% CONSTRUCT TRANSFER-FUNCTION MATRICES USING SHARED TIME CONSTANTS
 
@@ -723,7 +742,8 @@ time = (0:N-1)*Ts;
 
 for i = 1:3
 
-    figure;
+    fig = figure('Visible', 'off');
+    figure_count = figure_count + 1;
     tiledlayout(2,2);
 
     sgtitle(sprintf('Markov parameters - %.0f%% input step', ...
@@ -746,6 +766,8 @@ for i = 1:3
 
         end
     end
+
+    saveProblem4Figure(fig, figure_open, figure_count);
 end
 
 
@@ -814,4 +836,25 @@ function y = sharedTransferStepResponse(params,t)
         squeeze(step(G12,t)), ...
         squeeze(step(G22,t))];
 
+end
+
+
+function saveProblem4Figure(fig, figure_open, figure_number)
+
+    output_folder = "figures";
+    if ~exist(output_folder, 'dir')
+        mkdir(output_folder);
+    end
+
+    if figure_open
+        set(fig, 'Visible', 'on');
+    end
+
+    output_path = fullfile(output_folder, ...
+        sprintf("problem4_%03d.png", figure_number));
+    exportgraphics(fig, output_path, "Resolution", 400);
+
+    if ~figure_open
+        close(fig);
+    end
 end
