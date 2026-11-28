@@ -40,7 +40,7 @@ end
 
 
 %% Sim parameters setup
-predictionTimeMinutes = 5;
+predictionTimeMinutes = 10;
 requestedSteps = predictionTimeMinutes * 60 / sim.Ts;
 predictionHorizon = round(requestedSteps);
 actualPredictionTimeMinutes = predictionHorizon * sim.Ts / 60;
@@ -64,7 +64,7 @@ for i = 1:numel(models)
     q = size(model.G, 2);
 
     Q = eye(pOut);
-    S = 1e-2 * eye(m); % 100x smaller than the output weight (should not matter anyway here)
+    S = 1e-4 * eye(m); % Much smaller than the output weight; produces very quick spike
     ctrl = mpc_design(model.A, model.B, model.C, model.G, predictionHorizon, Q, S);
 
     % The example assumes the full state is available and the disturbance estimate is zero; the compute function also accepts filtered estimates

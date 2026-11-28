@@ -19,7 +19,7 @@ function [x, info] = qpsolver(H, g, l, u, A, bl, bu, xinit)
     % Internal quadprog solver options.
     optimalityTolerance = 1e-9;
     maximumIterations = 500;
-    solverDisplay = "final"; % Use "iter" to display solver progress, or "off" to suppress output, or "final" to display only the final output.
+    solverDisplay = "off"; % Use "iter" to display solver progress, or "off" to suppress output, or "final" to display only the final output.
 
     options = optimoptions("quadprog", ...
         "OptimalityTolerance", optimalityTolerance, ...
