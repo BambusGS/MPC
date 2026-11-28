@@ -4,6 +4,13 @@
 root = fileparts(mfilename("fullpath"));
 addpath(fullfile(root, "functions"));
 
+DISPLAY_FIGURES = false; % Set to true to display figures; figures are always saved
+figureVisibility = "off"; % Later plotting internal use
+if DISPLAY_FIGURES
+    figureVisibility = "on";
+end
+figureDirectory = fullfile(root, "figures");
+
 % if ~exist("G_final", "var") || ~exist("disc", "var")
 %     error("problem8:missingModels", "Run problem4_main.m and main_problem5.m before problem8.m.");
 % end
@@ -96,37 +103,42 @@ for i = 1:numel(models)
         uPrev = uApply;
     end
 
+    % Compute the overshoot and peak deviation of the outputs after the step change
+    postStep = sim.t >= stepTime;
+    y1Overshoot = max(0, max(y(1, postStep) - referenceTrajectory(1, postStep)));
+    y2PeakDeviation = max(abs(y(2, :) - referenceTrajectory(2, :)));
+    fprintf("%s: y1 overshoot post step = %.3g cm; y2 peak deviation overall = %.3g cm\n", model.name, y1Overshoot, y2PeakDeviation);
+
+
+    % Compare predicted outputs with their references and show held inputs
+    name = sprintf("P8 MPC demo on %s", model.name);
+    fig = figure("Name", name, "Visible", figureVisibility);
+    tiledlayout(pOut + m, 1);
+    sgtitle(name);
+
     nominalFlow = [sim.F1; sim.F2];
     appliedFlow = u + repmat(nominalFlow, 1, size(u, 2));
-
-    finalError = referenceTrajectory(:, end) - y(:, end);
-    fprintf("%s: final tracking error = %.4g cm\n", model.name, norm(finalError));
-
-
-    % Plot the results for this model [TBD, this is quick and dirty]
-    % Compare predicted outputs with their references and show held inputs.
-    figure("Name", model.name);
-    tiledlayout(pOut + m, 1);
-    sgtitle(model.name);
 
     for j = 1:pOut
         nexttile;
         plot(sim.t / 60, y(j,:).', "LineWidth", 1.5);
         hold on;
         plot(sim.t / 60, referenceTrajectory(j,:).', "--", "LineWidth", 1.2);
-        ylabel(sprintf("Tank %d level deviation [cm]", j));
+        ylabel(sprintf("y%d [cm]", j));
         legend("Output", "Reference", "Location", "best");
         grid on;
     end
 
-    % Extend the last input sample to the final time for the stairs plot.
+    % Extend the last input sample to the final time for the stairs plot
     inputPlot = [appliedFlow, appliedFlow(:, end)];
     for j = 1:m
         nexttile;
         stairs(sim.t / 60, inputPlot(j,:).', "LineWidth", 1.5);
-        ylabel(sprintf("Pump flow F_%d [cm^3/s]", j));
+        ylabel(sprintf("F%d [cm^3/s]", j));
         grid on;
     end
     xlabel("Time [min]");
 
+    savePath = fullfile(figureDirectory, sprintf("problem8_step_%d.png", stepPercent(i)));
+    exportgraphics(fig, savePath, "Resolution", 400);
 end
