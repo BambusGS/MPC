@@ -1,5 +1,5 @@
 %% Setup
-% Problem 5 uses the identified models of Problem 4 (step_sizes, estimated_params, G_final).
+% Problem 5 uses the identified models of Problem 4 (step_sizes, estimated_params_shared, G_final).
 % Run problem4_main.m first; this script does not clear the workspace.
 
 addpath(fullfile(fileparts(mfilename("fullpath")), "functions"));
@@ -19,18 +19,18 @@ aug = computeAugmentedModel(lin, p);                   % SDE model with disturba
 trf = computeTransferFunctions(lin, p);
 
 % 5.3 Comparison with the models identified from step responses (Problem 4)
-% estimated_params(tank, pump, :, step) = [K, Tmain, Textra], with Textra = 0 on the diagonal
+% estimated_params_shared(:, step) = [K11, K12, K21, K22, T1, T2, T3, T4]
+% (joint fit with shared time constants, Chapter 4)
 ident.stepSizes = step_sizes;
-ident.K = squeeze(estimated_params(:, :, 1, :));
+ident.K = zeros(2, 2, numel(step_sizes));
 ident.T = cell(1, numel(step_sizes));
 for s = 1:numel(step_sizes)
-    ident.T{s} = cell(2);
-    for i = 1:2
-        for j = 1:2
-            T = squeeze(estimated_params(i, j, 2:3, s)).';
-            ident.T{s}{i, j} = T(T > 0);
-        end
-    end
+    prm = estimated_params_shared(:, s);
+    ident.K(:, :, s) = [prm(1), prm(2);
+                        prm(3), prm(4)];
+    % Time constants per element, [bottom tank, top tank] off the diagonal
+    ident.T{s} = {prm(5),           [prm(5), prm(7)];
+                  [prm(6), prm(8)], prm(6)};
 end
 
 cmp = compareIdentifiedModel(trf, ident);
