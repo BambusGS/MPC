@@ -78,6 +78,7 @@ function plotMonteCarloHistograms(metricRows, modelName, controllerName, backend
     end
     metricNames = ["tracking_iae", "tracking_rmse", "peak_error", "input_effort", "input_violation_count", "max_input_violation"];
     metricLabels = ["Sum of IAE [cm s]", "Mean RMSE [cm]", "Sum of peak errors [cm]", "Input effort [(cm^3/s)^2 s]", "Input violation count", "Maximum input violation [cm^3/s]"];
+    plotReasons = ["Output Tracking Err. (IAE)", "Output Tracking Err. (RMSE)", "Peak Output Err.", "Input Effort", "Input Violations", "Max Input Violation"];
     if ~exist(sim.figureDirectory, "dir")
         mkdir(sim.figureDirectory);
     end
@@ -87,9 +88,8 @@ function plotMonteCarloHistograms(metricRows, modelName, controllerName, backend
         histogram(metricRows(:, j), "Normalization", "probability");
         xlabel(metricLabels(j));
         ylabel("Probability");
-        tag = sprintf("problem11_%s_%s_%s_%s", ...
-            modelName, controllerName, backend, metricNames(j));
-        title(strrep(tag, "_", " "));
+        tag = sprintf("problem11_%s_%s_%s_%s", modelName, controllerName, backend, metricNames(j));
+        title(sprintf("%s model, %s MPC, %s", modelName, controllerName, plotReasons(j)));
         grid on;
         metricPath = fullfile(sim.figureDirectory, sprintf("%s.png", tag));
         print(fig, metricPath, '-dpng', '-r400');

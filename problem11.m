@@ -6,7 +6,7 @@ root = fileparts(mfilename("fullpath"));
 addpath(fullfile(root, "functions"));
 addpath(fullfile(root, "Problem6_KF_Demo", "functions"));
 
-RUN_MODE = "multi"; % "single" for one run; "multi" for Monte Carlo.
+RUN_MODE = "single"; % "single" for one run; "multi" for Monte Carlo.
 MODEL = "P5"; % Prediction model selector: "P4" or "P5"
 BACKEND = "non-lin"; % Plant backend: "non-lin"
 DISPLAY_PLOTS = false; % Figures are saved regardless of visibility.

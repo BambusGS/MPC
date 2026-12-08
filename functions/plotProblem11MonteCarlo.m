@@ -74,7 +74,7 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
         grid(ax, "on");
     end
     xlabel("Time [min]");
-    sgtitle(sprintf("%s: %s model, %s MPC, %d runs", tag, firstResult.model, firstResult.controller, nRuns), "Interpreter", "none");
+    sgtitle(sprintf("%s model, %s MPC, Monte Carlo Output and Input Trajectories", firstResult.model, firstResult.controller), "Interpreter", "none");
     trajectoryPath = fullfile(sim.figureDirectory, sprintf("%s_trajectories.png", tag));
     print(fig, trajectoryPath, '-dpng', '-r400');
     delete(figCleanup);
@@ -110,7 +110,7 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
             legend(ax, "Location", "best");
             grid(ax, "on");
         end
-        sgtitle(sprintf("%s distributions at %s", tag, char(eventLabels(eventIndex))), "Interpreter", "none");
+        sgtitle(sprintf("%s model, %s MPC, Output and Input Distributions at %s", firstResult.model, firstResult.controller, char(eventLabels(eventIndex))), "Interpreter", "none");
         eventTag = regexprep(char(eventLabels(eventIndex)), "[^a-zA-Z0-9]+", "_");
         distributionPath = fullfile(sim.figureDirectory, sprintf("%s_%s.png", tag, eventTag));
         print(fig, distributionPath, '-dpng', '-r400');

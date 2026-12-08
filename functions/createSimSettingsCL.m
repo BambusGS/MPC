@@ -14,11 +14,11 @@ function sim = createSimSettingsCL(p)
     
     sim.knownStepTime = 20 * 60; % known reference step time [s]
     sim.knownStepOutput = 2; % tank changed by the known step
-    sim.knownStepFraction = -0.20; % relative change in the known step reference
+    sim.knownStepFraction = -0.30; % relative change in the known step reference
 
     sim.unknownStepTime = 10 * 60; % unannounced reference step time [s]
     sim.unknownStepOutput = 1; % tank changed by the unannounced step
-    sim.unknownStepFraction = 0.25; % relative change in the unannounced reference
+    sim.unknownStepFraction = 0.35; % relative change in the unannounced reference
 
     sim.Np = round(4 * 60 / sim.Ts); % prediction horizon [samples], converted from N minutes to samples
     % from observing output 4 minutes is good lookahead, it also cuts down on computation time for the MPC controller
