@@ -2,10 +2,8 @@ function plotProblem11Knowns(knownResult, unknownResult, sim, displayFigures)
     if nargin < 4
         displayFigures = false;
     end
-    if ~isequal(knownResult.t, unknownResult.t) || ...
-            ~isequal(knownResult.reference, unknownResult.reference)
-        error("plotProblem11Knowns:incompatibleResults", ...
-            "The known and unknown runs must use the same time and reference trajectories.");
+    if ~isequal(knownResult.t, unknownResult.t) || ~isequal(knownResult.reference, unknownResult.reference)
+        error("plotProblem11Knowns:incompatibleResults", "The known and unknown runs must use the same time and reference trajectories.");
     end
     if ~exist(sim.figureDirectory, "dir")
         mkdir(sim.figureDirectory);
@@ -23,7 +21,8 @@ function plotProblem11Knowns(knownResult, unknownResult, sim, displayFigures)
 
     timeMinutes = knownResult.t(:) / 60;
     inputTimeMinutes = timeMinutes(1:size(knownResult.pumpFlow, 2));
-    fig = figure("Name", "Known vs unknown reference steps", "Visible", visibility, "Position", [100, 100, 840, 690]);
+    titleText = problem11FigureTitle(knownResult, sprintf("%s (seed %d) | known vs unknown step scheduling", knownResult.backend, knownResult.seed));
+    fig = figure("Name", titleText, "Visible", visibility, "Position", [100, 100, 840, 690]);
     figCleanup = onCleanup(@() closeIfHidden(fig));
     tiledlayout(2, 2, "TileSpacing", "compact", "Padding", "compact");
 
@@ -62,7 +61,6 @@ function plotProblem11Knowns(knownResult, unknownResult, sim, displayFigures)
         grid(ax, "on");
     end
 
-    titleText = sprintf("%s model, %s MPC: both reference steps known vs unknown", knownResult.model, knownResult.controller);
     sgtitle(titleText, "Interpreter", "none");
     savePath = fullfile(sim.figureDirectory, sprintf("problem11_%s_%s_%s_known_vs_unknown.png", knownResult.model, knownResult.controller, knownResult.backend));
     exportgraphics(fig, savePath, "Resolution", 400);

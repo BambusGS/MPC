@@ -23,7 +23,11 @@ function plotMPCrun(result, sim, displayFigures)
     output = result.output;
     reference = result.reference;
     isDeviation = isfield(result, "outputMode") && result.outputMode == "deviation";
-    titleText = sprintf("%s: %s model, %s MPC, %s backend", problemLabel(result), result.model, result.controller, result.backend);
+    if strcmp(result.backend, "non-lin")
+        titleText = problem11FigureTitle(result, sprintf("%s (seed %d)", result.backend, result.seed));
+    else
+        titleText = sprintf("%s: %s model, %s MPC, %s backend", problemLabel(result), result.model, result.controller, result.backend);
+    end
 
     fig = figure("Name", titleText, "Visible", visibility, "Position", [100, 100, 840, 690]);
     figCleanup = onCleanup(@() closeIfHidden(fig));

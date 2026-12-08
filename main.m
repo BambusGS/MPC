@@ -3,10 +3,14 @@ clear;
 clc;
 close all;
 
-addpath(fullfile(fileparts(mfilename("fullpath")), "functions"));
-% all functions live in the "functions" folder. Pass data in and return data out. Avoid relying on global variables.
-% for some reason you need to run this script with F5, otherwise it does
-%   not find the functions/ folder ¯\_(ツ)_/¯
+%% Add functions folder to path
+mainFile = matlab.desktop.editor.getActiveFilename();
+if isempty(mainFile)
+    error("Save main.m and open it in the MATLAB Editor before running sections.");
+end
+
+projectRoot = fileparts(mainFile);
+addpath(fullfile(projectRoot, "functions"));
 
 p = createParameters();
 sim = createSimSettings(p);
@@ -43,6 +47,19 @@ plotPumpFlow("Problem 2: Piecewise-Constant Disturbances - Disturbance Flows", p
 plotTankHeights("Problem 2: SDE Disturbances - Tank Heights", sde.t, sdeHeights, "figures/problem2_sde_tanks.png");
 plotPumpFlow("Problem 2: SDE Disturbances - Pump Inputs", sim.t, sim.input, "figures/problem2_sde_inputs.png", {"F1", "F2"});
 plotPumpFlow("Problem 2: SDE Disturbances - Disturbance Flows", sde.t, sde.d.', "figures/problem2_sde_disturbances.png", {"F3", "F4"});
+
+%% Problem 3
+% TODO: do not make figures, save them with problem3_ prefix instead to figures/
+
+%% Problem 4
+run(fullfile(projectRoot, "problem4_main.m"));
+
+%% Problem 5
+% TODO: do not make figures, save them with problem5_ prefix instead to figures/
+run(fullfile(projectRoot, "main_problem5.m"));
+
+%% Problem 6
+% TODO: do not make figures, save them with problem6_ prefix instead to figures/
 
 %% Problem 7, simple known quadratic program (QP) solver test
 
@@ -95,3 +112,27 @@ assert(norm(x - expectedX) < 1e-9, "QP solution is incorrect.");
 disp("QP test passed.");
 
 %% Problem 8
+run(fullfile(projectRoot, "problem8.m"));
+
+%% Problem 9
+run(fullfile(projectRoot, "problem9.m"));
+
+%% Problem 11
+% Run all P4/P5 modes; only single mode creates animations.
+p11Models = ["P4", "P5"];
+p11Modes = ["single", "compare", "multi"];
+% Print a large disclaimer, as this may take about 20 minutes to run all modes and models.
+warning("WARNING: Running all Problem 11 modes and models may take about 20 minutes.");
+for modeIndex = 1:numel(p11Modes)
+    for modelIndex = 1:numel(p11Models)
+        P11_SETTINGS = struct( ...
+            "RUN_MODE", p11Modes(modeIndex), ...
+            "MODEL", p11Models(modelIndex), ...
+            "BACKEND", "non-lin", ...
+            "DISPLAY_PLOTS", false, ...
+            "OUTPUT_ANIMATION", p11Modes(modeIndex) == "single");
+        fprintf("Running Problem 11: %s / %s...\n", char(p11Modes(modeIndex)), char(p11Models(modelIndex)));
+        run(fullfile(projectRoot, "problem11.m"));
+    end
+end
+clear P11_SETTINGS p11Models p11Modes modeIndex modelIndex

@@ -1,7 +1,7 @@
 %% PROBLEM 4 - NONLINEAR SIMULATION
-clear;
-clc;
-close all;
+% clear;
+% clc;
+% close all;
 
 figure_open = false;
 figure_count = 0;

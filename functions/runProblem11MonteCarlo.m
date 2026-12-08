@@ -82,14 +82,16 @@ function plotMonteCarloHistograms(metricRows, modelName, controllerName, backend
     if ~exist(sim.figureDirectory, "dir")
         mkdir(sim.figureDirectory);
     end
-
+    titleResult = struct("model", modelName, "controller", controllerName, "backend", backend);
     for j = 1:numel(metricNames)
-        fig = figure("Visible", visibility);
+        titleText = problem11FigureTitle(titleResult, sprintf("%s (%d runs) | Monte Carlo: %s", backend, sim.monteCarloRuns, plotReasons(j)));
+        fig = figure("Name", titleText, "Visible", visibility);
         histogram(metricRows(:, j), "Normalization", "probability");
         xlabel(metricLabels(j));
         ylabel("Probability");
         tag = sprintf("problem11_%s_%s_%s_%s", modelName, controllerName, backend, metricNames(j));
-        title(sprintf("%s model, %s MPC, %s", modelName, controllerName, plotReasons(j)));
+        title(plotReasons(j));
+        sgtitle(titleText, "Interpreter", "none");
         grid on;
         metricPath = fullfile(sim.figureDirectory, sprintf("%s.png", tag));
         print(fig, metricPath, '-dpng', '-r400');

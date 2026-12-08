@@ -61,7 +61,8 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     f3Series = result.disturbance(1:numel(distTimeMin), 1);
     f4Series = result.disturbance(1:numel(distTimeMin), 2);
 
-    fig = figure("Name", "Four-Tank MPC Animation", "Visible", "off", "Color", "w", "Position", [80, 80, 1440, 800]);
+    titleText = problem11FigureTitle(result, sprintf("%s (seed %d) | animation", result.backend, result.seed));
+    fig = figure("Name", titleText, "Visible", "off", "Color", "w", "Position", [80, 80, 1440, 800]);
     figCleanup = onCleanup(@() closeIfValid(fig));
 
     vw = VideoWriter(outputPath, "MPEG-4");
@@ -77,7 +78,7 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     xlim(axTanks, [-0.6, 10.6]);
     ylim(axTanks, [0.0, 10.6]);
     axis(axTanks, "off");
-    title(axTanks, sprintf("P11: %s | %s MPC | %s (seed %d)", result.model, result.controller, result.backend, result.seed), "Interpreter", "none", "FontSize", 11);
+    title(axTanks, titleText, "Interpreter", "none", "FontSize", 11);
 
     % Tank indices: 1=bottom-left (Tank 1), 2=bottom-right (Tank 2), 3=top-left (Tank 3), 4=top-right (Tank 4)
     tankBoxes = [

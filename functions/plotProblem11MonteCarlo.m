@@ -11,6 +11,7 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
 
     nRuns = numel(results);
     firstResult = results{1};
+    titleText = problem11FigureTitle(firstResult, sprintf("%s (%d runs) | Monte Carlo trajectories", firstResult.backend, nRuns));
     nOutputs = size(firstResult.output, 1);
     nInputs = size(firstResult.pumpFlow, 1);
     nSamples = size(firstResult.output, 2);
@@ -32,7 +33,7 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
     runColor = [0.55, 0.63, 0.72];
     [flowMin, flowMax] = pumpFlowLimits(firstResult, sim);
 
-    fig = figure("Name", "Monte Carlo trajectories", "Visible", visibility, "Position", [100, 100, 840, 690]);
+    fig = figure("Name", titleText, "Visible", visibility, "Position", [100, 100, 840, 690]);
     figCleanup = onCleanup(@() closeIfHidden(fig));
     tiledlayout(4, 1, "TileSpacing", "compact", "Padding", "compact");
     outputTime = sim.t(1:nSamples) / 60;
@@ -74,7 +75,7 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
         grid(ax, "on");
     end
     xlabel("Time [min]");
-    sgtitle(sprintf("%s model, %s MPC, Monte Carlo Output and Input Trajectories", firstResult.model, firstResult.controller), "Interpreter", "none");
+    sgtitle(titleText, "Interpreter", "none");
     trajectoryPath = fullfile(sim.figureDirectory, sprintf("%s_trajectories.png", tag));
     print(fig, trajectoryPath, '-dpng', '-r400');
     delete(figCleanup);
@@ -84,7 +85,8 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
         outputIndex = nearestIndex(sim.t(1:nSamples), eventTimes(eventIndex));
         inputIndex = min(outputIndex, nInputSamples);
         actualTime = sim.t(outputIndex);
-        fig = figure("Name", "Monte Carlo distributions", "Visible", visibility, "Position", [100, 100, 840, 690]);
+        distributionTitle = problem11FigureTitle(firstResult, sprintf("%s (%d runs) | output and input distributions at %s", firstResult.backend, nRuns, char(eventLabels(eventIndex))));
+        fig = figure("Name", distributionTitle, "Visible", visibility, "Position", [100, 100, 840, 690]);
         figCleanup = onCleanup(@() closeIfHidden(fig));
         tiledlayout(2, 2, "TileSpacing", "compact", "Padding", "compact");
 
@@ -105,12 +107,11 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
             xline(ax, flowMax(signalIndex), "--", "Color", wineRed, "LineWidth", 1.2, "DisplayName", "max");
             xlabel(ax, sprintf("F%d [cm^3/s]", signalIndex));
             ylabel(ax, "Probability");
-            title(ax, sprintf("F%d: %s (t = %.1f min)", ...
-                signalIndex, char(eventLabels(eventIndex)), actualTime / 60));
+            title(ax, sprintf("F%d: %s (t = %.1f min)", signalIndex, char(eventLabels(eventIndex)), actualTime / 60));
             legend(ax, "Location", "best");
             grid(ax, "on");
         end
-        sgtitle(sprintf("%s model, %s MPC, Output and Input Distributions at %s", firstResult.model, firstResult.controller, char(eventLabels(eventIndex))), "Interpreter", "none");
+        sgtitle(distributionTitle, "Interpreter", "none");
         eventTag = regexprep(char(eventLabels(eventIndex)), "[^a-zA-Z0-9]+", "_");
         distributionPath = fullfile(sim.figureDirectory, sprintf("%s_%s.png", tag, eventTag));
         print(fig, distributionPath, '-dpng', '-r400');
@@ -136,15 +137,13 @@ end
 function [times, labels] = getEventTimes(sim)
     times = sim.t(1);
     labels = "Start";
-    if isfield(sim, "unknownStepTime") && ...
-            sim.unknownStepTime >= sim.t(1) && sim.unknownStepTime <= sim.t(end)
+    if isfield(sim, "unknownStepTime") && sim.unknownStepTime >= sim.t(1) && sim.unknownStepTime <= sim.t(end)
         times(end + 1) = max(sim.t(1), sim.unknownStepTime - sim.Ts);
         labels(end + 1) = "Before unannounced step";
         times(end + 1) = sim.unknownStepTime;
         labels(end + 1) = "After unannounced step";
     end
-    if isfield(sim, "knownStepTime") && ...
-            sim.knownStepTime >= sim.t(1) && sim.knownStepTime <= sim.t(end)
+    if isfield(sim, "knownStepTime") && sim.knownStepTime >= sim.t(1) && sim.knownStepTime <= sim.t(end)
         times(end + 1) = max(sim.t(1), sim.knownStepTime - sim.Ts);
         labels(end + 1) = "Before known step";
         times(end + 1) = sim.knownStepTime;

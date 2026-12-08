@@ -6,11 +6,18 @@ root = fileparts(mfilename("fullpath"));
 addpath(fullfile(root, "functions"));
 addpath(fullfile(root, "Problem6_KF_Demo", "functions"));
 
-RUN_MODE = "compare"; % "single", "multi" for Monte Carlo, or "compare" step knowledge.
-MODEL = "P4"; % Prediction model selector: "P4" or "P5"
+RUN_MODE = "single"; % "single", "multi" for Monte Carlo, or "compare" step knowledge.
+MODEL = "P5"; % Prediction model selector: "P4" or "P5"
 BACKEND = "non-lin"; % Plant backend: "non-lin"
 DISPLAY_PLOTS = false; % Figures are saved regardless of visibility.
 OUTPUT_ANIMATION = false; % Create an mp4 animation of the four-tank system.
+if exist("P11_SETTINGS", "var")
+    RUN_MODE = P11_SETTINGS.RUN_MODE;
+    MODEL = P11_SETTINGS.MODEL;
+    BACKEND = P11_SETTINGS.BACKEND;
+    DISPLAY_PLOTS = P11_SETTINGS.DISPLAY_PLOTS;
+    OUTPUT_ANIMATION = P11_SETTINGS.OUTPUT_ANIMATION;
+end
 
 if ~any(RUN_MODE == ["single", "multi", "compare"])
     error("problem11:runMode", "RUN_MODE must be 'single', 'multi', or 'compare'.");

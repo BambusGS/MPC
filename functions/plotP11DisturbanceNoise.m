@@ -11,7 +11,7 @@ function plotP11DisturbanceNoise(result, sim, displayFigures)
         mkdir(sim.figureDirectory);
     end
 
-    titleText = sprintf("P11: %s model, %s MPC, %s, disturbances and noise (seed %d)", result.model, result.controller, result.backend, result.seed);
+    titleText = problem11FigureTitle(result, sprintf("%s (seed %d) | disturbances and noise", result.backend, result.seed));
     timeMinutes = result.t / 60;
     fig = figure("Name", titleText, "Visible", visibility, "Position", [100, 100, 840, 690]);
     figCleanup = onCleanup(@() closeIfHidden(fig));
