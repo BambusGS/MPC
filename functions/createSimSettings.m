@@ -37,4 +37,5 @@ function sim = createSimSettings(p)
     sim.integralTerm = zeros(2, 1);
 
     sim.randomSeed = 68;
+    sim.p4ModelIndex = 2; % representative identified P4 model: 25% step
 end

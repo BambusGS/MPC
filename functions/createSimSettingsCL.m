@@ -24,8 +24,8 @@ function sim = createSimSettingsCL(p)
     sim.Q = eye(2); % output weight
     sim.S = 1e-4 * eye(2); % input weight, good around 1e-4 here
 
-    sim.inputMin = zeros(2, 1); % minimum pump flows [cm^3/s]
-    sim.inputMax = 600 * ones(2, 1); % maximum pump flows [cm^3/s]
+    sim.inputMin = 100 * ones(2, 1); % minimum pump flows [cm^3/s]
+    sim.inputMax = 500 * ones(2, 1); % maximum pump flows [cm^3/s]
     sim.maxInputChange = 50 * ones(2, 1); % maximum flow change per sample [cm^3/s]
 
     sim.initialHeightStdFraction = 0.05; % initial height variation as a fraction of operating height

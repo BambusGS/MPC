@@ -1,38 +1,104 @@
-function result = runClosedLoopSimulation(p, sim, model, controller, backend, seed)
+function result = runClosedLoopSimulation(p, sim, model, controller, backend, seed, referenceTrajectory)
+    if nargin < 7
+        referenceTrajectory = [];
+    end
     backend = lower(string(backend));
-    if backend ~= "non-lin"
-        error("problem11:unknownBackend", "The linear backend is a placeholder until Problem 5 model creation is enabled.");
+    if ~isscalar(backend) || ~any(backend == ["linear", "non-lin"])
+        error("runClosedLoopSimulation:unknownBackend", "backend must be 'linear' or 'non-lin'.");
     end
 
-    nSamples = sim.N;
+    nSamples = numel(sim.t);
+    if isfield(sim, "N") && sim.N ~= nSamples
+        error("runClosedLoopSimulation:sampleCount", "sim.N must match the number of samples in sim.t.");
+    end
+    nStates = size(model.A, 1);
+    nInputs = size(model.B, 2);
+    nOutputs = size(model.C, 1);
     nominalInput = [sim.F1; sim.F2];
-    nInputs = numel(nominalInput);
-    nOutputs = numel(sim.reference);
-    op = model.operatingPoint;
+    if numel(nominalInput) ~= nInputs
+        error("runClosedLoopSimulation:inputDimensions", "The nominal input count must match the model.");
+    end
 
-    rng(seed, "twister");
-    scenario.initialHeightOffset = sim.initialHeightStdFraction .* op.h .* randn(4, 1);
-    scenario.initialDisturbanceOffset = sim.initialDisturbanceStd .* randn(2, 1);
-    scenario.measurementNoise = randn(2, sim.N) .* sqrt(diag(p.measurementCovariance));
-    scenario.disturbanceNoise = randn(2, sim.N - 1);
-    trueMass = op.x + p.rho .* p.A .* scenario.initialHeightOffset;
-    disturbance = sim.initialDisturbance + scenario.initialDisturbanceOffset;
-
-    xPredicted = zeros(size(model.A, 1), 1);
-    PPredicted = model.kf.P0;
-    uPrevious = zeros(nInputs, 1);
-
+    [referenceTrajectory, useScheduledReference] = prepareReference(sim, model, nSamples, referenceTrajectory);
     result.seed = seed;
     result.backend = char(backend);
     result.model = char(model.name);
     result.controller = char(controller.name);
-    result.t = sim.t;
-    result.reference = makeReferenceTrajectory(sim);
+    result.t = sim.t(:);
+    result.reference = referenceTrajectory;
+    result.nominalInput = nominalInput;
+
+    if backend == "linear"
+        result = runLinear(p, sim, model, controller, referenceTrajectory, useScheduledReference, result);
+    else
+        result = runNonlinear(p, sim, model, controller, seed, referenceTrajectory, useScheduledReference, result);
+    end
+end
+
+function result = runLinear(p, sim, model, controller, referenceTrajectory, useScheduledReference, result)
+    nSamples = numel(sim.t);
+    nStates = size(model.A, 1);
+    nInputs = size(model.B, 2);
+    nOutputs = size(model.C, 1);
+    xhat = zeros(nStates, 1);
+    uPrevious = zeros(nInputs, 1);
+    output = zeros(nOutputs, nSamples);
+    inputDeviation = zeros(nInputs, nSamples - 1);
+    stateEstimate = zeros(nStates, nSamples);
+    output(:, 1) = model.C * xhat;
+    stateEstimate(:, 1) = xhat;
+
+    for k = 1:nSamples - 1
+        R = getReferenceHorizon(sim, model, referenceTrajectory, useScheduledReference, k, controller.mpc.N);
+        constraints = buildInputConstraints(controller, sim, uPrevious);
+        [Ustar, uApply, info] = solveController(controller, xhat, zeros(size(model.G, 2), 1), R, uPrevious, constraints);
+        validateSolution(controller, sim, Ustar, uApply, info, xhat, zeros(size(model.G, 2), 1), R, uPrevious, constraints);
+
+        [Xpred, Ypred] = mpc_predict(model.A, model.B, model.C, model.G, xhat, zeros(size(model.G, 2), 1), Ustar);
+        xhat = Xpred(:, 1);
+        output(:, k + 1) = Ypred(:, 1);
+        inputDeviation(:, k) = uApply;
+        stateEstimate(:, k + 1) = xhat;
+        uPrevious = uApply;
+    end
+
+    result.output = output;
+    result.outputMode = "deviation";
+    result.input = inputDeviation;
+    result.inputDeviation = inputDeviation;
+    result.stateEstimate = stateEstimate;
+    result.pumpFlow = inputDeviation + repmat(nominalInputFor(sim, nInputs), 1, nSamples - 1);
+end
+
+function result = runNonlinear(p, sim, model, controller, seed, referenceTrajectory, useScheduledReference, result)
+    nSamples = numel(sim.t);
+    nStates = size(model.A, 1);
+    nFilterStates = size(model.kf.A, 1);
+    nInputs = size(model.B, 2);
+    nOutputs = size(model.C, 1);
+    nominalInput = [sim.F1; sim.F2];
+    op = model.operatingPoint;
+
+    initialStream = RandStream("mt19937ar", "Seed", sim.randomSeed);
+    scenario.initialHeightOffset = sim.initialHeightStdFraction .* op.h .* randn(initialStream, 4, 1);
+    scenario.initialDisturbanceOffset = sim.initialDisturbanceStd .* randn(initialStream, 2, 1);
+
+    rng(seed, "twister");
+    measurementFactor = chol(p.measurementCovariance, "lower");
+    scenario.measurementNoise = measurementFactor * randn(nOutputs, nSamples);
+    scenario.disturbanceNoise = randn(2, nSamples - 1);
+
+    trueMass = op.x + p.rho .* p.A .* scenario.initialHeightOffset;
+    disturbance = sim.initialDisturbance + scenario.initialDisturbanceOffset;
+    xPredicted = zeros(nFilterStates, 1);
+    PPredicted = model.kf.P0;
+    uPrevious = zeros(nInputs, 1);
+
     result.trueHeights = zeros(nSamples, 4);
     result.measuredOutput = zeros(nSamples, nOutputs);
     result.filteredOutput = zeros(nSamples, nOutputs);
     result.predictedOutput = zeros(nSamples, nOutputs);
-    result.stateEstimate = zeros(size(model.A, 1), nSamples);
+    result.stateEstimate = zeros(nFilterStates, nSamples);
     result.pumpFlow = zeros(nInputs, nSamples - 1);
     result.inputDeviation = zeros(nInputs, nSamples - 1);
     result.disturbance = zeros(nSamples, 2);
@@ -45,41 +111,32 @@ function result = runClosedLoopSimulation(p, sim, model, controller, backend, se
 
         measuredDeviation = measured - model.outputOffset;
         filterResult = kalmanFilter(model.kf, measuredDeviation, [], "dynamic", xPredicted, PPredicted, true);
-        xFiltered = filterResult.xf(:, 1);
+        xFilteredAugmented = filterResult.xf(:, 1);
         PFiltered = filterResult.Pf(:, :, 1);
+        xFiltered = xFilteredAugmented(1:nStates);
+        if nFilterStates > nStates
+            what = xFilteredAugmented(nStates + 1:end);
+        else
+            what = zeros(size(model.G, 2), 1);
+        end
+        if numel(what) ~= size(model.G, 2)
+            error("runClosedLoopSimulation:disturbanceEstimate", "The estimator disturbance state count does not match the prediction model.");
+        end
 
         result.trueHeights(k, :) = trueHeight.';
         result.measuredOutput(k, :) = measured.';
-        result.predictedOutput(k, :) = (model.outputOffset + model.C * xPredicted).';
+        result.predictedOutput(k, :) = (model.outputOffset + model.C * xPredicted(1:nStates)).';
         result.filteredOutput(k, :) = (model.outputOffset + model.C * xFiltered).';
-        result.stateEstimate(:, k) = xFiltered;
+        result.stateEstimate(:, k) = xFilteredAugmented;
 
         if k == nSamples
             break;
         end
 
-        what = zeros(size(model.G, 2), 1);
-        referenceHorizon = referenceForHorizon(sim, k);
-        R = reshape(referenceHorizon - model.outputOffset, [], 1);
-        constraints = buildInputConstraints(controller.mpc, sim, uPrevious);
-        switch controller.name
-            case "P8"
-                [~, uApply] = mpc_compute(controller.mpc, xFiltered, what, R, uPrevious);
-            case "P9"
-                [Ustar, uApply] = mpc_compute_qp( ...
-                    controller.mpc, xFiltered, what, R, uPrevious, constraints);
-            % Add the P10 dead-band solve here when that controller is implemented.
-            otherwise
-                error("problem11:unknownController", "Unsupported controller '%s'.", controller.name);
-        end
-
-        if controller.name == "P9"
-            tolerance = 1e-6;
-            plannedInputIncrements = controller.mpc.Lambda * Ustar;
-            if any(Ustar < constraints.l - tolerance) || any(Ustar > constraints.u + tolerance) || any(plannedInputIncrements < constraints.bl - tolerance) || any(plannedInputIncrements > constraints.bu + tolerance)
-                error("problem11:constraintViolation", "%s returned an input plan that violates its constraints.", char(controller.name));
-            end
-        end
+        R = getReferenceHorizon(sim, model, referenceTrajectory, useScheduledReference, k, controller.mpc.N);
+        constraints = buildInputConstraints(controller, sim, uPrevious);
+        [Ustar, uApply, info] = solveController(controller, xFiltered, what, R, uPrevious, constraints);
+        validateSolution(controller, sim, Ustar, uApply, info, xFiltered, what, R, uPrevious, constraints);
 
         result.inputDeviation(:, k) = uApply;
         result.pumpFlow(:, k) = nominalInput + uApply;
@@ -91,14 +148,98 @@ function result = runClosedLoopSimulation(p, sim, model, controller, backend, se
         disturbanceStd = p.disturbanceSigma .* sqrt((1 - decay.^2) ./ (2 .* p.disturbanceRate));
         disturbance = sim.initialDisturbance + decay .* (disturbance - sim.initialDisturbance) + disturbanceStd .* scenario.disturbanceNoise(:, k);
 
-        xPredicted = model.kf.A * xFiltered + model.kf.B * uApply;
-        PPredicted = model.kf.A * PFiltered * model.kf.A.' + ...
-            model.kf.G * model.kf.Q * model.kf.G.';
+        xPredicted = model.kf.A * xFilteredAugmented + model.kf.B * uApply;
+        PPredicted = model.kf.A * PFiltered * model.kf.A.' + model.kf.G * model.kf.Q * model.kf.G.';
         PPredicted = (PPredicted + PPredicted.') / 2;
         uPrevious = uApply;
     end
 
+    result.output = result.trueHeights(:, 1:nOutputs).';
+    result.outputMode = "absolute";
+    result.input = result.inputDeviation;
     result.metrics = computeProblem11Metrics(result, sim);
+end
+
+function [Ustar, uApply, info] = solveController(controller, xhat, what, R, uPrevious, constraints)
+    switch string(controller.name)
+        case "P8"
+            [Ustar, uApply, info] = mpc_compute(controller.mpc, xhat, what, R, uPrevious);
+        case "P9"
+            [Ustar, uApply, info] = mpc_compute_qp(controller.mpc, xhat, what, R, uPrevious, constraints);
+        otherwise
+            error("runClosedLoopSimulation:unknownController", "Unsupported controller '%s'.", char(controller.name));
+    end
+end
+
+function validateSolution(controller, sim, Ustar, uApply, info, xhat, what, R, uPrevious, constraints)
+    ctrl = controller.mpc;
+    predictionTolerance = 1e-9;
+    [~, Ypred] = mpc_predict(ctrl.A, ctrl.B, ctrl.C, ctrl.G, xhat, what, Ustar);
+    if norm(Ypred(:) - (info.b + ctrl.Gamma * Ustar), inf) > predictionTolerance
+        error("runClosedLoopSimulation:predictionMismatch", "Recursive and batch output predictions do not match.");
+    end
+
+    if string(controller.name) == "P8"
+        uGain = ctrl.Lx * xhat + ctrl.Lw * what + ctrl.LR * R + ctrl.Lu * uPrevious;
+        if norm(uApply - uGain, inf) > predictionTolerance
+            error("runClosedLoopSimulation:gainMismatch", "The computed input does not match the affine control law.");
+        end
+    elseif string(controller.name) == "P9"
+        if info.exitflag <= 0
+            error("runClosedLoopSimulation:solverFailure", "The QP solver failed with exit flag %d.", info.exitflag);
+        end
+        tolerance = 1e-6;
+        plannedInputIncrements = ctrl.Lambda * Ustar;
+        if any(Ustar < constraints.l - tolerance) || any(Ustar > constraints.u + tolerance) || any(plannedInputIncrements < constraints.bl - tolerance) || any(plannedInputIncrements > constraints.bu + tolerance)
+            error("runClosedLoopSimulation:constraintViolation", "%s returned an input plan that violates its constraints.", char(controller.name));
+        end
+    end
+end
+
+function constraints = buildInputConstraints(controller, sim, uPrevious)
+    constraints = struct();
+    if string(controller.name) ~= "P9"
+        return;
+    end
+    if ~isfield(sim, "inputMin") || ~isfield(sim, "inputMax") || ~isfield(sim, "maxInputChange")
+        error("runClosedLoopSimulation:missingInputConstraints", "P9 requires sim.inputMin, sim.inputMax, and sim.maxInputChange.");
+    end
+
+    ctrl = controller.mpc;
+    nominalInput = [sim.F1; sim.F2];
+    constraints.l = repmat(sim.inputMin - nominalInput, ctrl.N, 1);
+    constraints.u = repmat(sim.inputMax - nominalInput, ctrl.N, 1);
+    constraints.A = ctrl.Lambda;
+    maxChange = repmat(sim.maxInputChange, ctrl.N, 1);
+    constraints.bl = -maxChange + ctrl.I0 * uPrevious;
+    constraints.bu = maxChange + ctrl.I0 * uPrevious;
+end
+
+function [referenceTrajectory, useScheduledReference] = prepareReference(sim, model, nSamples, referenceTrajectory)
+    useScheduledReference = isempty(referenceTrajectory) && isfield(sim, "knownStepTime") && isfield(sim, "unknownStepTime");
+    if isempty(referenceTrajectory)
+        if useScheduledReference
+            referenceTrajectory = makeReferenceTrajectory(sim);
+        elseif isfield(sim, "reference")
+            referenceTrajectory = repmat(sim.reference(:), 1, nSamples);
+        else
+            referenceTrajectory = repmat(model.outputOffset(:), 1, nSamples);
+        end
+    end
+
+    if ~isequal(size(referenceTrajectory), [size(model.C, 1), nSamples])
+        error("runClosedLoopSimulation:referenceDimensions", "The reference trajectory must have one column per time sample and one row per output.");
+    end
+end
+
+function R = getReferenceHorizon(sim, model, referenceTrajectory, useScheduledReference, k, horizon)
+    indices = min(k + (1:horizon), size(referenceTrajectory, 2));
+    if useScheduledReference
+        horizonReference = referenceForHorizon(sim, model, k, horizon);
+    else
+        horizonReference = referenceTrajectory(:, indices);
+    end
+    R = reshape(horizonReference, [], 1);
 end
 
 function reference = makeReferenceTrajectory(sim)
@@ -107,25 +248,23 @@ function reference = makeReferenceTrajectory(sim)
     reference(sim.unknownStepOutput, sim.t >= sim.unknownStepTime) = sim.reference(sim.unknownStepOutput) * (1 + sim.unknownStepFraction);
 end
 
-function horizonReference = referenceForHorizon(sim, k)
-    indices = min(k + (1:sim.Np), sim.N);
+function horizonReference = referenceForHorizon(sim, model, k, horizon)
+    indices = min(k + (1:horizon), sim.N);
     horizonTimes = sim.t(indices);
-    horizonReference = repmat(sim.reference(:), 1, sim.Np);
+    horizonReference = repmat(sim.reference(:), 1, horizon);
     horizonReference(sim.knownStepOutput, horizonTimes >= sim.knownStepTime) = sim.reference(sim.knownStepOutput) * (1 + sim.knownStepFraction);
 
     if sim.t(k) >= sim.unknownStepTime
         horizonReference(sim.unknownStepOutput, horizonTimes >= sim.unknownStepTime) = sim.reference(sim.unknownStepOutput) * (1 + sim.unknownStepFraction);
     end
+    horizonReference = horizonReference - model.outputOffset(:);
 end
 
-function constraints = buildInputConstraints(ctrl, sim, uPrevious)
+function nominalInput = nominalInputFor(sim, nInputs)
     nominalInput = [sim.F1; sim.F2];
-    constraints.l = repmat(sim.inputMin - nominalInput, ctrl.N, 1);
-    constraints.u = repmat(sim.inputMax - nominalInput, ctrl.N, 1);
-    constraints.A = ctrl.Lambda;
-    maxChange = repmat(sim.maxInputChange, ctrl.N, 1);
-    constraints.bl = -maxChange + ctrl.I0 * uPrevious;
-    constraints.bu = maxChange + ctrl.I0 * uPrevious;
+    if numel(nominalInput) ~= nInputs
+        error("runClosedLoopSimulation:inputDimensions", "The nominal input count must match the model.");
+    end
 end
 
 function metrics = computeProblem11Metrics(result, sim)
