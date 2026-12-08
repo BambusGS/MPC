@@ -91,7 +91,8 @@ function plotMonteCarloHistograms(metricRows, modelName, controllerName, backend
             modelName, controllerName, backend, metricNames(j));
         title(strrep(tag, "_", " "));
         grid on;
-        exportgraphics(fig, fullfile(sim.figureDirectory, tag + ".png"), "Resolution", 400);
+        metricPath = fullfile(sim.figureDirectory, sprintf("%s.png", tag));
+        print(fig, metricPath, '-dpng', '-r400');
         if ~displayFigures
             close(fig);
         end

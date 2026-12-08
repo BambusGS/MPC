@@ -75,7 +75,8 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
     end
     xlabel("Time [min]");
     sgtitle(sprintf("%s: %s model, %s MPC, %d runs", tag, firstResult.model, firstResult.controller, nRuns), "Interpreter", "none");
-    exportgraphics(fig, fullfile(sim.figureDirectory, [tag, "_trajectories.png"]), "Resolution", 400);
+    trajectoryPath = fullfile(sim.figureDirectory, sprintf("%s_trajectories.png", tag));
+    print(fig, trajectoryPath, '-dpng', '-r400');
     delete(figCleanup);
 
     [eventTimes, eventLabels] = getEventTimes(sim);
@@ -111,7 +112,8 @@ function plotProblem11MonteCarlo(results, sim, displayFigures)
         end
         sgtitle(sprintf("%s distributions at %s", tag, char(eventLabels(eventIndex))), "Interpreter", "none");
         eventTag = regexprep(char(eventLabels(eventIndex)), "[^a-zA-Z0-9]+", "_");
-        exportgraphics(fig, fullfile(sim.figureDirectory, sprintf("%s_%s.png", tag, eventTag)), "Resolution", 400);
+        distributionPath = fullfile(sim.figureDirectory, sprintf("%s_%s.png", tag, eventTag));
+        print(fig, distributionPath, '-dpng', '-r400');
         delete(figCleanup);
     end
 end
