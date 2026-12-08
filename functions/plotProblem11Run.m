@@ -37,10 +37,12 @@ function plotProblem11Run(result, sim, displayFigures)
         nexttile;
         stairs(inputTimeMinutes, result.pumpFlow(j, :).', "LineWidth", 1.4);
         hold on;
+        requestedFlow = nominalFlows(j) + result.inputDeviation(j, :).';
+        stairs(inputTimeMinutes, requestedFlow, ":", "Color", [0, 0.3352, 0.5557], "LineWidth", 1.3);
         yline(nominalFlows(j), "--", "Nominal");
         ylabel(sprintf("F%d [cm^3/s]", j));
         title(sprintf("Pump %d", j));
-        legend("Pump flow", "Nominal", "Location", "best");
+        legend("Applied flow", "Controller request", "Nominal", "Location", "best");
         grid on;
     end
     xlabel("Time [min]");

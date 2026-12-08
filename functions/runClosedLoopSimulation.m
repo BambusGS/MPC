@@ -88,7 +88,7 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
     scenario.measurementNoise = measurementFactor * randn(nOutputs, nSamples);
     scenario.disturbanceNoise = randn(2, nSamples - 1);
 
-    trueMass = op.x + p.rho .* p.A .* scenario.initialHeightOffset;
+    trueMass = max(op.x + p.rho .* p.A .* scenario.initialHeightOffset, 0);
     disturbance = sim.initialDisturbance + scenario.initialDisturbanceOffset;
     xPredicted = zeros(nFilterStates, 1);
     PPredicted = model.kf.P0;
@@ -139,16 +139,17 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
         validateSolution(controller, sim, Ustar, uApply, info, xFiltered, what, R, uPrevious, constraints);
 
         result.inputDeviation(:, k) = uApply;
-        result.pumpFlow(:, k) = nominalInput + uApply;
+        result.pumpFlow(:, k) = max(nominalInput + uApply, 0);
+        appliedInputDeviation = result.pumpFlow(:, k) - nominalInput;
 
         odeOptions = odeset("NonNegative", 1:4);
         [~, intervalState] = ode45(@(t, x) quadrupleTankProcess(t, x, result.pumpFlow(:, k), disturbance, p), [sim.t(k), sim.t(k + 1)], trueMass, odeOptions);
-        trueMass = intervalState(end, :).';
+        trueMass = max(intervalState(end, :).', 0);
         decay = exp(-p.disturbanceRate .* sim.Ts);
         disturbanceStd = p.disturbanceSigma .* sqrt((1 - decay.^2) ./ (2 .* p.disturbanceRate));
         disturbance = sim.initialDisturbance + decay .* (disturbance - sim.initialDisturbance) + disturbanceStd .* scenario.disturbanceNoise(:, k);
 
-        xPredicted = model.kf.A * xFilteredAugmented + model.kf.B * uApply;
+        xPredicted = model.kf.A * xFilteredAugmented + model.kf.B * appliedInputDeviation;
         PPredicted = model.kf.A * PFiltered * model.kf.A.' + model.kf.G * model.kf.Q * model.kf.G.';
         PPredicted = (PPredicted + PPredicted.') / 2;
         uPrevious = uApply;
