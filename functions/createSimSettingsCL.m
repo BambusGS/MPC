@@ -15,20 +15,24 @@ function sim = createSimSettingsCL(p)
     sim.knownStepTime = 20 * 60; % known reference step time [s]
     sim.knownStepOutput = 2; % tank changed by the known step
     sim.knownStepFraction = -0.30; % relative change in the known step reference
+    sim.announceKnownStep = true; % expose the known step to the controller ahead of time
 
     sim.unknownStepTime = 10 * 60; % unannounced reference step time [s]
     sim.unknownStepOutput = 1; % tank changed by the unannounced step
     sim.unknownStepFraction = 0.35; % relative change in the unannounced reference
+    sim.announceUnknownStep = false; % expose the unannounced step only after it occurs
 
     sim.Np = round(4 * 60 / sim.Ts); % prediction horizon [samples], converted from N minutes to samples
     % from observing output 4 minutes is good lookahead, it also cuts down on computation time for the MPC controller
     sim.Q = eye(2); % output weight
     sim.S = 5e-5 * eye(2); % input weight, good around 1e-4 here
 
-    sim.inputMin = 100 * ones(2, 1); % minimum pump flows [cm^3/s]
+    sim.inputMin = 50 * ones(2, 1); % minimum pump flows [cm^3/s]
     sim.inputMax = 500 * ones(2, 1); % maximum pump flows [cm^3/s]
     sim.physicalInputMin = zeros(2, 1);
     sim.physicalInputMax = 600 * ones(2, 1);
+    sim.controllerInputLimits.P8 = struct("min", sim.physicalInputMin, "max", sim.physicalInputMax);
+    sim.controllerInputLimits.P9 = struct("min", sim.inputMin, "max", sim.inputMax);
     sim.maxInputChange = 25 * ones(2, 1); % maximum flow change per sample [cm^3/s]
     % value here is chosen to showcase the controller's ability to handle input constraints
 
@@ -40,7 +44,7 @@ function sim = createSimSettingsCL(p)
     sim.backends = "non-lin"; % plant backend to use until the linear P5 backend is enabled
         % Add "lin" here when the P5 model creation is enabled
     sim.controllers = ["P8", "P9"]; % controllers to compare
-        % Add P10 here when its controller is implemented
+        % Add P10 here and to sim.controllerInputLimits when implemented
     sim.p4ModelIndex = 2; % identified P4 model used as the representative model
 
     sim.figureDirectory = fullfile(fileparts(fileparts(mfilename("fullpath"))), "figures"); % output folder for figures and results

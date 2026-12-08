@@ -41,7 +41,7 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
 
     gamma1 = extractGamma(sim, ["gamma1", "gamma"]);
     gamma2 = extractGamma(sim, ["gamma2", "gamma"]);
-    maxFlow = extractMaxFlow(sim, 600);
+    [flowMin, flowMax] = getControllerPumpLimits(sim, result.controller);
 
     totalFrames = max(2, round(fps * totalDurationSec));
     sampleTimesMin = linspace(tMin(1), tMin(end), totalFrames);
@@ -55,8 +55,6 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     nPumpSteps = size(result.pumpFlow, 2);
     inputTimeMin = tMin(1:min(nSteps - 1, nPumpSteps));
     pumpFlows = result.pumpFlow(1:2, 1:numel(inputTimeMin));
-    flowMin = sim.physicalInputMin(:);
-    flowMax = sim.physicalInputMax(:);
 
     nDistSteps = size(result.disturbance, 1);
     distTimeMin = tMin(1:min(nSteps, nDistSteps));
@@ -155,8 +153,18 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     hold(axF, "on");
     stairs(axF, inputTimeMin, pumpFlows(1, :), "-", "Color", matlabBlue, "LineWidth", 1.3, "DisplayName", "F1");
     stairs(axF, inputTimeMin, pumpFlows(2, :), "-", "Color", matlabOrange, "LineWidth", 1.3, "DisplayName", "F2");
-    yline(axF, flowMin(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "min");
-    yline(axF, flowMax(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "max");
+    if isequal(flowMin(1), flowMin(2))
+        yline(axF, flowMin(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "min");
+    else
+        yline(axF, flowMin(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "F1 min");
+        yline(axF, flowMin(2), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "F2 min");
+    end
+    if isequal(flowMax(1), flowMax(2))
+        yline(axF, flowMax(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "max");
+    else
+        yline(axF, flowMax(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "F1 max");
+        yline(axF, flowMax(2), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "F2 max");
+    end
     cursorF = xline(axF, tMin(1), "r-", "LineWidth", 1.2, "HandleVisibility", "off");
     ylabel(axF, "Flow [cm^3/s]");
     title(axF, "Manipulated Pump Flows");
@@ -196,8 +204,8 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
         refLine1.YData = [refY1, refY1];
         refLine2.YData = [refY2, refY2];
 
-        pct1 = max(0, min(100, 100 * result.pumpFlow(1, uIdx) / maxFlow));
-        pct2 = max(0, min(100, 100 * result.pumpFlow(2, uIdx) / maxFlow));
+        pct1 = max(0, min(100, 100 * result.pumpFlow(1, uIdx) / flowMax(1)));
+        pct2 = max(0, min(100, 100 * result.pumpFlow(2, uIdx) / flowMax(2)));
 
         bg1 = gaugeF1Bg.Position;
         gaugeF1Fill.Position = [bg1(1), bg1(2), bg1(3), max(0.01, bg1(4) * (pct1 / 100))];
@@ -242,31 +250,26 @@ function refs = extractTankReferences(result, nSteps)
     end
 end
 
-function maxFlow = extractMaxFlow(sim, defaultVal)
-    maxFlow = defaultVal;
-    if ~isstruct(sim)
-        return;
+function [flowMin, flowMax] = getControllerPumpLimits(sim, controllerName)
+    if ~isfield(sim, "controllerInputLimits") || ...
+            ~isfield(sim.controllerInputLimits, controllerName)
+        error("animateFourTankToMp4:MissingControllerLimits", ...
+            "No pump-flow limits are configured for controller '%s'.", controllerName);
     end
-    candidateFields = ["maxFlow", "F_max", "Fmax", "pumpMaxFlow", "uMax", "umax"];
-    for name = candidateFields
-        if isfield(sim, name) && ~isempty(sim.(name))
-            val = sim.(name)(1);
-            if isnumeric(val) && isfinite(val) && val > 0
-                maxFlow = double(val);
-                return;
-            end
-        end
+    limits = sim.controllerInputLimits.(controllerName);
+    if ~isfield(limits, "min") || ~isfield(limits, "max")
+        error("animateFourTankToMp4:InvalidControllerLimits", ...
+            "Controller '%s' must define minimum and maximum pump flows.", controllerName);
     end
-    if isfield(sim, "modelParams") && isstruct(sim.modelParams)
-        for name = candidateFields
-            if isfield(sim.modelParams, name) && ~isempty(sim.modelParams.(name))
-                val = sim.modelParams.(name)(1);
-                if isnumeric(val) && isfinite(val) && val > 0
-                    maxFlow = double(val);
-                    return;
-                end
-            end
-        end
+
+    flowMin = limits.min(:);
+    flowMax = limits.max(:);
+    if ~isnumeric(flowMin) || ~isnumeric(flowMax) || ...
+            numel(flowMin) ~= 2 || numel(flowMax) ~= 2 || ...
+            any(~isfinite(flowMin)) || any(~isfinite(flowMax)) || ...
+            any(flowMin > flowMax) || any(flowMax <= 0)
+        error("animateFourTankToMp4:InvalidControllerLimits", ...
+            "Controller '%s' must define two valid minimum and maximum pump flows.", controllerName);
     end
 end
 

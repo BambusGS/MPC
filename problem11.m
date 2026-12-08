@@ -6,17 +6,17 @@ root = fileparts(mfilename("fullpath"));
 addpath(fullfile(root, "functions"));
 addpath(fullfile(root, "Problem6_KF_Demo", "functions"));
 
-RUN_MODE = "single"; % "single" for one run; "multi" for Monte Carlo.
-MODEL = "P5"; % Prediction model selector: "P4" or "P5"
+RUN_MODE = "compare"; % "single", "multi" for Monte Carlo, or "compare" step knowledge.
+MODEL = "P4"; % Prediction model selector: "P4" or "P5"
 BACKEND = "non-lin"; % Plant backend: "non-lin"
 DISPLAY_PLOTS = false; % Figures are saved regardless of visibility.
 OUTPUT_ANIMATION = false; % Create an mp4 animation of the four-tank system.
 
-if ~any(RUN_MODE == ["single", "multi"])
-    error("problem11:runMode", "RUN_MODE must be 'single' or 'multi'.");
+if ~any(RUN_MODE == ["single", "multi", "compare"])
+    error("problem11:runMode", "RUN_MODE must be 'single', 'multi', or 'compare'.");
 end
-if RUN_MODE == "single" && BACKEND ~= "non-lin"
-    error("problem11:backend", "Problem 11 currently supports only the nonlinear backend.");
+if RUN_MODE ~= "multi" && BACKEND ~= "non-lin"
+    error("problem11:backend", "Problem 11 single and compare modes currently support only the nonlinear backend.");
 end
 if ~exist("G_final", "var")
     error("problem11:missingP4Models", "Run problem4_main.m first to create the identified P4 models in the workspace.");
@@ -55,9 +55,29 @@ if RUN_MODE == "single"
             end
             fprintf("%s/%s/%s: IAE [%.3g, %.3g] cm s; max input violation %.3g cm^3/s.\n", char(models(modelIndex).name), char(controller.name), char(BACKEND), result.metrics.iae(1), result.metrics.iae(2), result.metrics.maxInputViolation);
             if OUTPUT_ANIMATION
-                fprintf("Creating animation for %s/%s/%s... (may take minutes)\n", char(models(modelIndex).name), char(controller.name), char(BACKEND));
+                fprintf("Creating animation for %s/%s/%s (may take minutes)\n", char(models(modelIndex).name), char(controller.name), char(BACKEND));
                 animateFourTankToMp4(result, sim);
             end
+        end
+    end
+elseif RUN_MODE == "compare"
+    knownSim = sim;
+    knownSim.announceKnownStep = true;
+    knownSim.announceUnknownStep = true;
+    unknownSim = sim;
+    unknownSim.announceKnownStep = false;
+    unknownSim.announceUnknownStep = false;
+
+    for modelIndex = 1:numel(models)
+        for controllerIndex = 1:numel(sim.controllers)
+            controller = controllerConfigs(modelIndex, controllerIndex);
+            knownResult = runClosedLoopSimulation(p, knownSim, models(modelIndex), controller, BACKEND, sim.randomSeed);
+            unknownResult = runClosedLoopSimulation(p, unknownSim, models(modelIndex), controller, BACKEND, sim.randomSeed);
+            plotProblem11Knowns(knownResult, unknownResult, sim, DISPLAY_PLOTS);
+            fprintf("%s/%s/%s: IAE with both steps known [%.3g, %.3g] cm s; both unknown [%.3g, %.3g] cm s.\n", ...
+                char(models(modelIndex).name), char(controller.name), char(BACKEND), ...
+                knownResult.metrics.iae(1), knownResult.metrics.iae(2), ...
+                unknownResult.metrics.iae(1), unknownResult.metrics.iae(2));
         end
     end
 else

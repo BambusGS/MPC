@@ -253,9 +253,13 @@ function horizonReference = referenceForHorizon(sim, model, k, horizon)
     indices = min(k + (1:horizon), sim.N);
     horizonTimes = sim.t(indices);
     horizonReference = repmat(sim.reference(:), 1, horizon);
-    horizonReference(sim.knownStepOutput, horizonTimes >= sim.knownStepTime) = sim.reference(sim.knownStepOutput) * (1 + sim.knownStepFraction);
+    announceKnownStep = ~isfield(sim, "announceKnownStep") || sim.announceKnownStep;
+    if sim.t(k) >= sim.knownStepTime || announceKnownStep
+        horizonReference(sim.knownStepOutput, horizonTimes >= sim.knownStepTime) = sim.reference(sim.knownStepOutput) * (1 + sim.knownStepFraction);
+    end
 
-    if sim.t(k) >= sim.unknownStepTime
+    announceUnknownStep = isfield(sim, "announceUnknownStep") && sim.announceUnknownStep;
+    if sim.t(k) >= sim.unknownStepTime || announceUnknownStep
         horizonReference(sim.unknownStepOutput, horizonTimes >= sim.unknownStepTime) = sim.reference(sim.unknownStepOutput) * (1 + sim.unknownStepFraction);
     end
     horizonReference = horizonReference - model.outputOffset(:);
