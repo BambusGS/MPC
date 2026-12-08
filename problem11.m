@@ -10,7 +10,7 @@ RUN_MODE = "single"; % "single" for one run; "multi" for Monte Carlo.
 MODEL = "P4"; % Prediction model selector: "P4" or "P5"
 BACKEND = "non-lin"; % Plant backend: "non-lin"
 DISPLAY_PLOTS = false; % Figures are saved regardless of visibility.
-OUTPUT_ANIMATION = false; % Create an mp4 animation of the four-tank system.
+OUTPUT_ANIMATION = true; % Create an mp4 animation of the four-tank system.
 
 if ~any(RUN_MODE == ["single", "multi"])
     error("problem11:runMode", "RUN_MODE must be 'single' or 'multi'.");
@@ -49,7 +49,10 @@ if RUN_MODE == "single"
         for controllerIndex = 1:numel(sim.controllers)
             controller = controllerConfigs(modelIndex, controllerIndex);
             result = runClosedLoopSimulation(p, sim, models(modelIndex), controller, BACKEND, sim.randomSeed);
-            plotProblem11Run(result, sim, DISPLAY_PLOTS);
+            plotMPCrun(result, sim, DISPLAY_PLOTS);
+            if strcmp(BACKEND, "non-lin")
+                plotP11DisturbanceNoise(result, sim, DISPLAY_PLOTS);
+            end
             fprintf("%s/%s/%s: IAE [%.3g, %.3g] cm s; max input violation %.3g cm^3/s.\n", char(models(modelIndex).name), char(controller.name), char(BACKEND), result.metrics.iae(1), result.metrics.iae(2), result.metrics.maxInputViolation);
             if OUTPUT_ANIMATION
                 fprintf("Creating animation for %s/%s/%s... (may take minutes)\n", char(models(modelIndex).name), char(controller.name), char(BACKEND));

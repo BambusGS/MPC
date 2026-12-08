@@ -18,9 +18,11 @@ function summary = runProblem11MonteCarlo(p, sim, models, controllerConfigs, dis
             for backendIndex = 1:numel(sim.backends)
                 backend = sim.backends(backendIndex);
                 metricRows = zeros(sim.monteCarloRuns, 7);
+                runResults = cell(sim.monteCarloRuns, 1);
                 for trial = 1:sim.monteCarloRuns
                     seed = sim.randomSeed + trial - 1;
                     result = runClosedLoopSimulation(p, sim, model, controller, backend, seed);
+                    runResults{trial} = result;
                     metrics = result.metrics;
 
                     rowIndex = rowIndex + 1;
@@ -47,6 +49,7 @@ function summary = runProblem11MonteCarlo(p, sim, models, controllerConfigs, dis
                     end
                 end
 
+                plotProblem11MonteCarlo(runResults, sim, displayFigures);
                 plotMonteCarloHistograms(metricRows, model.name, controller.name, backend, sim, displayFigures);
                 partial = struct2table(rows(1:rowIndex));
                 statisticsRows = appendStatistics(statisticsRows, metricRows, model.name, controller.name, backend);
