@@ -1,4 +1,12 @@
 function plotMPCrun(result, sim, displayFigures)
+    matlabBlue = [0.0000, 0.4470, 0.7410];
+    matlabOrange = [0.8500, 0.3250, 0.0980];
+    matlabYellow = [0.9290, 0.6940, 0.1250];
+    matlabPurple = [0.4940, 0.1840, 0.5560];
+    pump1RequestColor = 0.75 * matlabBlue;
+    pump2RequestColor = 0.75 * matlabOrange;
+    limitColor = [0.50, 0.08, 0.18];
+
     if nargin < 3
         displayFigures = false;
     end
@@ -19,44 +27,44 @@ function plotMPCrun(result, sim, displayFigures)
 
     fig = figure("Name", titleText, "Visible", visibility, "Position", [100, 100, 840, 690]);
     figCleanup = onCleanup(@() closeIfHidden(fig));
-    tiledlayout(4, 1, "TileSpacing", "compact", "Padding", "compact");
+    tiledlayout(2, 1, "TileSpacing", "compact", "Padding", "compact");
 
-    for j = 1:2
-        ax = nexttile;
-        plot(ax, timeMinutes, output(j, :).', "LineWidth", 1.4, "DisplayName", "Output");
-        hold(ax, "on");
-        plot(ax, timeMinutes, reference(j, :).', "--", "LineWidth", 1.2, "Color", [0.4660, 0.6740, 0.1880], "DisplayName", "Reference");
-        if isDeviation
-            ylabel(ax, sprintf("\\Delta y%d [cm]", j));
-        else
-            ylabel(ax, sprintf("y%d [cm]", j));
-        end
-        title(ax, sprintf("Tank %d", j));
-        legend(ax, "Location", "best");
-        grid(ax, "on");
+    ax = nexttile;
+    hold(ax, "on");
+    plot(ax, timeMinutes, output(1, :).', "-", "Color", matlabBlue, "LineWidth", 1.4, "DisplayName", "y1");
+    plot(ax, timeMinutes, reference(1, :).', "--", "Color", matlabOrange, "LineWidth", 1.2, "DisplayName", "r1");
+    plot(ax, timeMinutes, output(2, :).', "-", "Color", matlabYellow, "LineWidth", 1.4, "DisplayName", "y2");
+    plot(ax, timeMinutes, reference(2, :).', ":", "Color", matlabPurple, "LineWidth", 1.2, "DisplayName", "r2");
+    if isDeviation
+        ylabel(ax, "\Delta y [cm]");
+    else
+        ylabel(ax, "Height [cm]");
     end
+    title(ax, "Tank Heights and References");
+    legend(ax, "Location", "best");
+    grid(ax, "on");
 
     [flowMin, flowMax] = pumpFlowLimits(result, sim);
     nominalFlows = [sim.F1; sim.F2];
-    wineRed = [0.50, 0.08, 0.18];
-    for j = 1:2
-        ax = nexttile;
-        appliedFlow = result.pumpFlow(j, :).';
-        requestedFlow = nominalFlows(j) + result.inputDeviation(j, :).';
-        stairs(ax, inputTimeMinutes, appliedFlow, "LineWidth", 1.4, "DisplayName", "Applied flow");
-        hold(ax, "on");
-        if strcmp(result.backend, "non-lin")
-            stairs(ax, inputTimeMinutes, requestedFlow, ":", "Color", [0, 0.3352, 0.5557], "LineWidth", 1.2, "DisplayName", "Controller request");
-        end
-        yline(ax, nominalFlows(j), "--", "Color", [0.45, 0.45, 0.45], "DisplayName", "Nominal");
-        ylabel(ax, sprintf("F%d [cm^3/s]", j));
-        yline(ax, flowMin(j), "--", "Color", wineRed, "LineWidth", 1.2, "DisplayName", "min");
-        yline(ax, flowMax(j), "--", "Color", wineRed, "LineWidth", 1.2, "DisplayName", "max");
-        title(ax, sprintf("Pump F%d", j));
-        legend(ax, "Location", "best");
-        grid(ax, "on");
+    ax = nexttile;
+    hold(ax, "on");
+    stairs(ax, inputTimeMinutes, result.pumpFlow(1, :).', "-", "Color", matlabBlue, "LineWidth", 1.4, "DisplayName", "F1 real");
+    if strcmp(result.backend, "non-lin")
+        requestedFlow1 = nominalFlows(1) + result.inputDeviation(1, :).';
+        stairs(ax, inputTimeMinutes, requestedFlow1, ":", "Color", pump1RequestColor, "LineWidth", 1.2, "DisplayName", "F1 u");
     end
+    stairs(ax, inputTimeMinutes, result.pumpFlow(2, :).', "-", "Color", matlabOrange, "LineWidth", 1.4, "DisplayName", "F2 real");
+    if strcmp(result.backend, "non-lin")
+        requestedFlow2 = nominalFlows(2) + result.inputDeviation(2, :).';
+        stairs(ax, inputTimeMinutes, requestedFlow2, ":", "Color", pump2RequestColor, "LineWidth", 1.2, "DisplayName", "F2 u");
+    end
+    yline(ax, flowMin(1), "--", "Color", limitColor, "LineWidth", 1.2, "DisplayName", "min");
+    yline(ax, flowMax(1), "--", "Color", limitColor, "LineWidth", 1.2, "DisplayName", "max");
+    ylabel(ax, "Pump flow [cm^3/s]");
     xlabel("Time [min]");
+    title(ax, "Pump Flows");
+    legend(ax, "Location", "best");
+    grid(ax, "on");
     sgtitle(titleText, "Interpreter", "none");
 
     savePath = fullfile(sim.figureDirectory, sprintf("%s_%s_%s_%s.png", problemFilePrefix(result), result.model, result.controller, result.backend));

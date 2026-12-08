@@ -3,6 +3,12 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
 %   outputPath = animateFourTankToMp4(result, sim)
 %   outputPath = animateFourTankToMp4(result, sim, outputPath, totalDurationSec)
 
+    matlabBlue = [0.0000, 0.4470, 0.7410];
+    matlabOrange = [0.8500, 0.3250, 0.0980];
+    matlabYellow = [0.9290, 0.6940, 0.1250];
+    matlabPurple = [0.4940, 0.1840, 0.5560];
+    limitColor = [0.50, 0.08, 0.18];
+
     fps = 24;
 
     if nargin < 4 || isempty(totalDurationSec)
@@ -49,7 +55,8 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     nPumpSteps = size(result.pumpFlow, 2);
     inputTimeMin = tMin(1:min(nSteps - 1, nPumpSteps));
     pumpFlows = result.pumpFlow(1:2, 1:numel(inputTimeMin));
-    nominalFlows = [sim.F1; sim.F2];
+    flowMin = sim.physicalInputMin(:);
+    flowMax = sim.physicalInputMax(:);
 
     nDistSteps = size(result.disturbance, 1);
     distTimeMin = tMin(1:min(nSteps, nDistSteps));
@@ -94,33 +101,33 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     end
 
     % Dashed reference lines across Tank 1 and Tank 2
-    refLine1 = plot(axTanks, [tankBoxes(1, 1), tankBoxes(1, 1) + tankBoxes(1, 3)], [tankBoxes(1, 2), tankBoxes(1, 2)], "--", "Color", [0.8500, 0.3250, 0.0980], "LineWidth", 1.5);
-    refLine2 = plot(axTanks, [tankBoxes(2, 1), tankBoxes(2, 1) + tankBoxes(2, 3)], [tankBoxes(2, 2), tankBoxes(2, 2)], "--", "Color", [0.4940, 0.1840, 0.5560], "LineWidth", 1.5);
+    refLine1 = plot(axTanks, [tankBoxes(1, 1), tankBoxes(1, 1) + tankBoxes(1, 3)], [tankBoxes(1, 2), tankBoxes(1, 2)], "--", "Color", matlabOrange, "LineWidth", 1.5);
+    refLine2 = plot(axTanks, [tankBoxes(2, 1), tankBoxes(2, 1) + tankBoxes(2, 3)], [tankBoxes(2, 2), tankBoxes(2, 2)], ":", "Color", matlabPurple, "LineWidth", 1.5);
 
     % Inter-tank gravity drain lines (top tanks -> bottom tanks)
     plot(axTanks, [2.9, 2.9], [4.1, 5.7], "k-", "LineWidth", 1.4);
     plot(axTanks, [7.7, 7.7], [4.1, 5.7], "k-", "LineWidth", 1.4);
 
     % F1 (left pump) feeds Tank 1 and routes up/over into Tank 4
-    plot(axTanks, [1.0, 1.0], [0.7, 2.75], "b-", "LineWidth", 1.4);
-    plot(axTanks, [1.0, 1.8], [2.75, 2.75], "b-", "LineWidth", 1.4);
-    plot(axTanks, [1.0, 1.0, 8.3, 8.3], [2.75, 9.2, 9.2, 8.4], "b--", "LineWidth", 1.2);
-    text(axTanks, 0.65, 1.7, "F1", "Color", "b", "FontWeight", "bold", "FontSize", 10, "HorizontalAlignment", "right");
+    plot(axTanks, [1.0, 1.0], [0.7, 2.75], "-", "Color", matlabBlue, "LineWidth", 1.4);
+    plot(axTanks, [1.0, 1.8], [2.75, 2.75], "-", "Color", matlabBlue, "LineWidth", 1.4);
+    plot(axTanks, [1.0, 1.0, 8.3, 8.3], [2.75, 9.2, 9.2, 8.4], "--", "Color", matlabBlue, "LineWidth", 1.2);
+    text(axTanks, 0.65, 1.7, "F1", "Color", matlabBlue, "FontWeight", "bold", "FontSize", 10, "HorizontalAlignment", "right");
 
     % F2 (right pump) feeds Tank 2 and routes up/over into Tank 3
-    plot(axTanks, [9.6, 9.6], [0.7, 2.75], "g-", "LineWidth", 1.4);
-    plot(axTanks, [9.6, 8.8], [2.75, 2.75], "g-", "LineWidth", 1.4);
-    plot(axTanks, [9.6, 9.6, 2.4, 2.4], [2.75, 9.5, 9.5, 8.4], "g--", "LineWidth", 1.2);
-    text(axTanks, 9.85, 1.7, "F2", "Color", "g", "FontWeight", "bold", "FontSize", 10, "HorizontalAlignment", "left");
+    plot(axTanks, [9.6, 9.6], [0.7, 2.75], "-", "Color", matlabOrange, "LineWidth", 1.4);
+    plot(axTanks, [9.6, 8.8], [2.75, 2.75], "-", "Color", matlabOrange, "LineWidth", 1.4);
+    plot(axTanks, [9.6, 9.6, 2.4, 2.4], [2.75, 9.5, 9.5, 8.4], "--", "Color", matlabOrange, "LineWidth", 1.2);
+    text(axTanks, 9.85, 1.7, "F2", "Color", matlabOrange, "FontWeight", "bold", "FontSize", 10, "HorizontalAlignment", "left");
 
     % 0-100% pump bar gauges next to F1 and F2
     gaugeF1Bg = rectangle(axTanks, "Position", [1.22, 1.0, 0.32, 1.4], "FaceColor", [0.92, 0.92, 0.92], "EdgeColor", [0.25, 0.25, 0.25], "LineWidth", 1.2);
-    gaugeF1Fill = rectangle(axTanks, "Position", [1.22, 1.0, 0.32, 0.01], "FaceColor", "b", "EdgeColor", "none");
-    gaugeF1Text = text(axTanks, 1.43, 0.72, "0%", "Color", "b", "FontWeight", "bold", "FontSize", 8.5, "HorizontalAlignment", "center");
+    gaugeF1Fill = rectangle(axTanks, "Position", [1.22, 1.0, 0.32, 0.01], "FaceColor", matlabBlue, "EdgeColor", "none");
+    gaugeF1Text = text(axTanks, 1.43, 0.72, "0%", "Color", matlabBlue, "FontWeight", "bold", "FontSize", 8.5, "HorizontalAlignment", "center");
 
     gaugeF2Bg = rectangle(axTanks, "Position", [9.05, 1.0, 0.32, 1.4], "FaceColor", [0.92, 0.92, 0.92], "EdgeColor", [0.25, 0.25, 0.25], "LineWidth", 1.2);
-    gaugeF2Fill = rectangle(axTanks, "Position", [9.05, 1.0, 0.32, 0.01], "FaceColor", "g", "EdgeColor", "none");
-    gaugeF2Text = text(axTanks, 9.22, 0.72, "0%", "Color", "g", "FontWeight", "bold", "FontSize", 8.5, "HorizontalAlignment", "center");
+    gaugeF2Fill = rectangle(axTanks, "Position", [9.05, 1.0, 0.32, 0.01], "FaceColor", matlabOrange, "EdgeColor", "none");
+    gaugeF2Text = text(axTanks, 9.22, 0.72, "0%", "Color", matlabOrange, "FontWeight", "bold", "FontSize", 8.5, "HorizontalAlignment", "center");
 
     % F3 and F4 enter Tank 3 and Tank 4 from the top
     plot(axTanks, [2.1, 2.1], [9.9, 8.4], "r-", "LineWidth", 1.5);
@@ -133,27 +140,29 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     % Right top panel: Tank 1 & Tank 2 tracking vs reference
     axH = axes("Parent", fig, "Position", [0.56, 0.70, 0.41, 0.23]);
     hold(axH, "on");
-    plot(axH, tMin, result.trueHeights(:, 1), "-", "LineWidth", 1.3, "DisplayName", "h1");
-    plot(axH, tMin, result.reference(1, :), "--", "LineWidth", 1.1, "DisplayName", "r1");
-    plot(axH, tMin, result.trueHeights(:, 2), "-", "LineWidth", 1.3, "DisplayName", "h2");
-    plot(axH, tMin, result.reference(2, :), ":", "LineWidth", 1.2, "DisplayName", "r2");
+    plot(axH, tMin, result.trueHeights(:, 1), "-", "Color", matlabBlue, "LineWidth", 1.3, "DisplayName", "y1");
+    plot(axH, tMin, result.reference(1, :), "--", "Color", matlabOrange, "LineWidth", 1.1, "DisplayName", "r1");
+    plot(axH, tMin, result.trueHeights(:, 2), "-", "Color", matlabYellow, "LineWidth", 1.3, "DisplayName", "y2");
+    plot(axH, tMin, result.reference(2, :), ":", "Color", matlabPurple, "LineWidth", 1.2, "DisplayName", "r2");
     cursorH = xline(axH, tMin(1), "r-", "LineWidth", 1.2, "HandleVisibility", "off");
     ylabel(axH, "Height [cm]");
     title(axH, "Controlled Levels & References");
     legend(axH, "Location", "best", "NumColumns", 2);
     grid(axH, "on");
 
-    % Right middle panel: Pump flows in absolute units with a single shared "nom" line
+    % Right middle panel: applied pump flows
     axF = axes("Parent", fig, "Position", [0.56, 0.39, 0.41, 0.23]);
     hold(axF, "on");
-    stairs(axF, inputTimeMin, pumpFlows(1, :), "-", "LineWidth", 1.3, "DisplayName", "F1");
-    stairs(axF, inputTimeMin, pumpFlows(2, :), "-", "LineWidth", 1.3, "DisplayName", "F2");
-    yline(axF, mean(nominalFlows), "--", "nom", "LineWidth", 1.2, "HandleVisibility", "off");
+    stairs(axF, inputTimeMin, pumpFlows(1, :), "-", "Color", matlabBlue, "LineWidth", 1.3, "DisplayName", "F1");
+    stairs(axF, inputTimeMin, pumpFlows(2, :), "-", "Color", matlabOrange, "LineWidth", 1.3, "DisplayName", "F2");
+    yline(axF, flowMin(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "min");
+    yline(axF, flowMax(1), "--", "Color", limitColor, "LineWidth", 1.1, "DisplayName", "max");
     cursorF = xline(axF, tMin(1), "r-", "LineWidth", 1.2, "HandleVisibility", "off");
     ylabel(axF, "Flow [cm^3/s]");
     title(axF, "Manipulated Pump Flows");
     legend(axF, "Location", "best");
     grid(axF, "on");
+    ylim(axF, [0, 600]);
 
     % Right bottom panel: F3 and F4 disturbance flows
     axD = axes("Parent", fig, "Position", [0.56, 0.08, 0.41, 0.23]);
