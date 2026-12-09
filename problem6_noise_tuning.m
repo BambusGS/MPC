@@ -11,8 +11,8 @@
 
 addpath("functions");
 
-%% 1. Minimal 4-state realization of the Problem 4 model (10 % steps)
-[A_id, B_id, C_id, D_id, sv] = markov2dss(markov(:,:,:,1));
+%% 1. Minimal 4-state realization of the Problem 4 model (25 % steps)
+[A_id, B_id, C_id, D_id, sv] = markov2dss(markov(:,:,:,2));
 nx   = size(A_id, 1);
 G_id = eye(nx);                    % noise on every state (G = I)
 R_vv = p.measurementCovariance;    % sensor noise, same as in Problem 5
