@@ -36,10 +36,10 @@ function sim = createSimSettingsCL(p)
     sim.maxInputChange = 25 * ones(2, 1); % maximum flow change per sample [cm^3/s]
     % value here is chosen to showcase the controller's ability to handle input constraints
 
-    sim.initialHeightStdFraction = 0.05; % initial height variation as a fraction of operating height
-    sim.initialDisturbanceStd = p.disturbanceSigma; % initial disturbance standard deviation [cm^3/s]
+    sim.initialHeightStdFraction = 0.10; % initial height variation as a fraction of operating height
+    sim.initialDisturbanceStd = 2*p.disturbanceSigma; % initial disturbance standard deviation [cm^3/s]
     sim.randomSeed = 68; % seed for repeatable simulations
-    sim.monteCarloRuns = 200; % number of scenarios per Monte Carlo comparison
+    sim.monteCarloRuns = 10; % number of scenarios per Monte Carlo comparison
 
     sim.backends = "non-lin"; % plant backend to use until the linear P5 backend is enabled
         % Add "lin" here when the P5 model creation is enabled

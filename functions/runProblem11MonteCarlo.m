@@ -84,17 +84,19 @@ function plotMonteCarloHistograms(metricRows, modelName, controllerName, backend
     end
     titleResult = struct("model", modelName, "controller", controllerName, "backend", backend);
     for j = 1:numel(metricNames)
-        titleText = problem11FigureTitle(titleResult, sprintf("%s (%d runs) | Monte Carlo: %s", backend, sim.monteCarloRuns, plotReasons(j)));
-        fig = figure("Name", titleText, "Visible", visibility);
-        histogram(metricRows(:, j), "Normalization", "probability");
-        xlabel(metricLabels(j));
-        ylabel("Probability");
+        titleText = problem11FigureTitle(titleResult, sprintf("%s (%d runs) | MC: %s", backend, sim.monteCarloRuns, plotReasons(j)));
+        fig = figure("Name", titleText, "Visible", visibility, "Units", "pixels", "Position", [100, 100, 840, 690]);
+        layout = tiledlayout(fig, 1, 1, "TileSpacing", "compact", "Padding", "loose");
+        ax = nexttile(layout);
+        histogram(ax, metricRows(:, j), "Normalization", "probability");
+        xlabel(ax, metricLabels(j));
+        ylabel(ax, "Probability");
         tag = sprintf("problem11_%s_%s_%s_%s", modelName, controllerName, backend, metricNames(j));
-        title(plotReasons(j));
-        sgtitle(titleText, "Interpreter", "none");
-        grid on;
+        title(ax, plotReasons(j));
+        title(layout, titleText, "Interpreter", "none");
+        grid(ax, "on");
         metricPath = fullfile(sim.figureDirectory, sprintf("%s.png", tag));
-        print(fig, metricPath, '-dpng', '-r400');
+        exportgraphics(fig, metricPath, "Resolution", 400);
         if ~displayFigures
             close(fig);
         end
