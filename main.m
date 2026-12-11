@@ -3,14 +3,12 @@ clear;
 clc;
 close all;
 
-%% Add functions folder to path
-mainFile = matlab.desktop.editor.getActiveFilename();
-if isempty(mainFile)
-    error("Save main.m and open it in the MATLAB Editor before running sections.");
-end
-
-projectRoot = fileparts(mainFile);
+projectRoot = fileparts(mfilename("fullpath"));
 addpath(fullfile(projectRoot, "functions"));
+addpath(fullfile(projectRoot, "Problem6_KF_Demo", "functions"));
+% all functions live in the "functions" folder. Pass data in and return data out. Avoid relying on global variables.
+% for some reason you need to run this script with F5, otherwise it does
+%   not find the functions/ folder ¯\_(ツ)_/¯
 
 p = createParameters();
 sim = createSimSettings(p);
@@ -58,8 +56,9 @@ run(fullfile(projectRoot, "problem4_main.m"));
 % TODO: do not make figures, save them with problem5_ prefix instead to figures/
 run(fullfile(projectRoot, "main_problem5.m"));
 
-%% Problem 6
-% TODO: do not make figures, save them with problem6_ prefix instead to figures/
+%% Problem 6, static and dynamic Kalman filters
+
+run(fullfile(projectRoot, "main_problem6.m"));
 
 %% Problem 7, simple known quadratic program (QP) solver test
 
