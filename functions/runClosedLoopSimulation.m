@@ -105,7 +105,7 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
     result.measurementNoise = scenario.measurementNoise.';
 
     for k = 1:nSamples
-        trueHeight = trueMass ./ (p.rho .* p.A);
+        trueHeight = tankHeightsFromMasses(trueMass, p);
         measured = systemSense(trueMass, p) + scenario.measurementNoise(:, k);
         result.disturbance(k, :) = disturbance.';
 
