@@ -15,7 +15,7 @@ function xdot = quadrupleTankProcess(~, x, u, d, p)
     %   xdot: Time derivative of the state vector [g/s]
 
     % Unpack states and inputs
-    m = x; % Mass of liquid in each tank [g]
+    m = max(x, 0); % Keep solver trial states within the physical level domain.
     F = u;         % Flow rates from the pumps [cm^3/s]
     disturbance = d;
 
@@ -48,4 +48,5 @@ function xdot = quadrupleTankProcess(~, x, u, d, p)
     xdot(2, 1) = rho * (qin(2, 1) + qout(4, 1) - qout(2, 1));
     xdot(3, 1) = rho * (qin(3, 1) - qout(3, 1) + disturbance(1));
     xdot(4, 1) = rho * (qin(4, 1) - qout(4, 1) + disturbance(2));
+    xdot(x <= 0 & xdot < 0) = 0; % Prevent negative mass when the tank is empty and the derivative is negative
 end

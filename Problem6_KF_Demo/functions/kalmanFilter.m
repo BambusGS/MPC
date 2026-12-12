@@ -1,5 +1,7 @@
 %% 
-function result = kalmanFilter(model, y, u, filterType, x0, P0)
+% Set returnCovariance=true to include the full predicted and filtered
+% covariance matrices in result.Pp and result.Pf.
+function result = kalmanFilter(model, y, u, filterType, x0, P0, returnCovariance)
     if nargin < 4
         fprintf('Usage: result = kalmanFilter(model, y, u, ''dynamic'' or ''static''). Run demoKalmanFilter for an example.\n');
         if nargout > 0, result = []; end
@@ -15,6 +17,7 @@ function result = kalmanFilter(model, y, u, filterType, x0, P0)
     end
     if nargin < 5 || isempty(x0), x0 = zeros(n, 1); end
     if nargin < 6 || isempty(P0), P0 = model.P0; end
+    if nargin < 7 || isempty(returnCovariance), returnCovariance = false; end
 
     A = model.A;  B = model.B;  G = model.G;  C = model.C;
     Q = model.Q;  R = model.R;  S = model.S;
@@ -35,6 +38,10 @@ function result = kalmanFilter(model, y, u, filterType, x0, P0)
     result.K = zeros(n, ny, N);
     result.sdf = zeros(n, N);
     result.sdp = zeros(n, N);
+    if returnCovariance
+        result.Pf = zeros(n, n, N);
+        result.Pp = zeros(n, n, N);
+    end
 
     xp = x0;
     P = P0;
@@ -65,6 +72,10 @@ function result = kalmanFilter(model, y, u, filterType, x0, P0)
         result.K(:, :, k) = Kfx;
         result.sdf(:, k) = sqrt(max(diag(Pf), 0));
         result.sdp(:, k) = sqrt(max(diag(P), 0));
+        if returnCovariance
+            result.Pf(:, :, k) = Pf;
+            result.Pp(:, :, k) = P;
+        end
 
         % Time update (one-step prediction)
         xp = A * xf + B * u(:, k) + G * wf;
