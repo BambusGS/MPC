@@ -85,7 +85,7 @@ function prefix = problemFilePrefix(result)
 end
 
 function [flowMin, flowMax] = pumpFlowLimits(result, sim)
-    if strcmp(result.controller, "P9")
+    if any(strcmp(result.controller, {"P9", "P10"}))
         flowMin = sim.inputMin(:);
         flowMax = sim.inputMax(:);
     else

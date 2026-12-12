@@ -26,6 +26,8 @@ function sim = createSimSettingsCL(p)
     % from observing output 4 minutes is good lookahead, it also cuts down on computation time for the MPC controller
     sim.Q = eye(2); % output weight
     sim.S = 5e-5 * eye(2); % input weight, good around 1e-4 here
+    sim.gamma = 2; % Soft output dead-zone half-width, about the qualitatively observed measurement noise of 4cm p-p [cm]
+    sim.Weta = 1e1 * eye(2); % Quadratic penalty on soft-constraint slack
 
     sim.inputMin = 50 * ones(2, 1); % minimum pump flows [cm^3/s]
     sim.inputMax = 500 * ones(2, 1); % maximum pump flows [cm^3/s]
@@ -33,6 +35,7 @@ function sim = createSimSettingsCL(p)
     sim.physicalInputMax = 600 * ones(2, 1);
     sim.controllerInputLimits.P8 = struct("min", sim.physicalInputMin, "max", sim.physicalInputMax);
     sim.controllerInputLimits.P9 = struct("min", sim.inputMin, "max", sim.inputMax);
+    sim.controllerInputLimits.P10 = struct("min", sim.inputMin, "max", sim.inputMax);
     sim.maxInputChange = 25 * ones(2, 1); % maximum flow change per sample [cm^3/s]
     % value here is chosen to showcase the controller's ability to handle input constraints
 
@@ -43,8 +46,7 @@ function sim = createSimSettingsCL(p)
 
     sim.backends = "non-lin"; % plant backend to use until the linear P5 backend is enabled
         % Add "lin" here when the P5 model creation is enabled
-    sim.controllers = ["P8", "P9"]; % controllers to compare
-        % Add P10 here and to sim.controllerInputLimits when implemented
+    sim.controllers = ["P8", "P9", "P10"]; % controllers to compare
     sim.p4ModelIndex = 2; % identified P4 model used as the representative model
 
     sim.figureDirectory = fullfile(fileparts(fileparts(mfilename("fullpath"))), "figures"); % output folder for figures and results

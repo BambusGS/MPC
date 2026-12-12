@@ -61,6 +61,23 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     f3Series = result.disturbance(1:numel(distTimeMin), 1);
     f4Series = result.disturbance(1:numel(distTimeMin), 2);
 
+    hasSlack = strcmp(result.controller, "P10");
+    if hasSlack
+        if ~isfield(result, "slack") || size(result.slack, 1) ~= 2 || size(result.slack, 2) ~= nSteps - 1
+            error("animateFourTankToMp4:InvalidSlackData", "P10 animation requires two slack series with one value per control interval.");
+        end
+        if ~isfield(sim, "gamma") || ~isscalar(sim.gamma) || ~isfinite(sim.gamma) || sim.gamma < 0
+            error("animateFourTankToMp4:MissingDeadband", "P10 animation requires a finite nonnegative sim.gamma.");
+        end
+        slackValues = result.slack;
+        slackTimeMin = tMin(2:end);
+        rightPanelY = [0.78, 0.54, 0.30, 0.06];
+        rightPanelHeight = 0.17;
+    else
+        rightPanelY = [0.70, 0.39, 0.08];
+        rightPanelHeight = 0.23;
+    end
+
     titleText = problem11FigureTitle(result, sprintf("%s (seed %d) | animation", result.backend, result.seed));
     fig = figure("Name", titleText, "Visible", "off", "Color", "w", "Position", [80, 80, 1440, 800]);
     figCleanup = onCleanup(@() closeIfValid(fig));
@@ -71,7 +88,7 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     open(vw);
     vwCleanup = onCleanup(@() closeWriterSafely(vw));
 
-    % Left panel: large four-tank schematic roughly matching the vertical height of all 3 right-hand plots
+    % Left panel: large four-tank schematic beside the time-series panels
     axTanks = axes("Parent", fig, "Position", [0.02, 0.06, 0.48, 0.88]);
     hold(axTanks, "on");
     axis(axTanks, "equal");
@@ -128,6 +145,22 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     gaugeF2Fill = rectangle(axTanks, "Position", [9.05, 1.0, 0.32, 0.01], "FaceColor", matlabOrange, "EdgeColor", "none");
     gaugeF2Text = text(axTanks, 9.22, 0.72, "0%", "Color", matlabOrange, "FontWeight", "bold", "FontSize", 8.5, "HorizontalAlignment", "center");
 
+    if hasSlack
+        slackGaugeBg = gobjects(2, 1);
+        slackGaugeFill = gobjects(2, 1);
+        slackGaugeText = gobjects(2, 1);
+        slackGaugeX = [2.25, 6.75];
+        slackColors = [matlabBlue; matlabYellow];
+        for k = 1:2
+            slackGaugeBg(k) = rectangle(axTanks, "Position", [slackGaugeX(k), 0.52, 1.3, 0.12], ...
+                "FaceColor", [0.92, 0.92, 0.92], "EdgeColor", [0.25, 0.25, 0.25], "LineWidth", 0.8);
+            slackGaugeFill(k) = rectangle(axTanks, "Position", [slackGaugeX(k), 0.52, 0.01, 0.12], ...
+                "FaceColor", slackColors(k, :), "EdgeColor", "none");
+            slackGaugeText(k) = text(axTanks, slackGaugeX(k) + 0.65, 0.76, sprintf("eta%d: --/10 cm", k), ...
+                "Color", slackColors(k, :), "FontWeight", "bold", "FontSize", 8, "HorizontalAlignment", "center");
+        end
+    end
+
     % F3 and F4 enter Tank 3 and Tank 4 from the top
     plot(axTanks, [2.1, 2.1], [9.9, 8.4], "r-", "LineWidth", 1.5);
     plot(axTanks, [7.3, 7.3], [9.9, 8.4], "m-", "LineWidth", 1.5);
@@ -137,20 +170,28 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     clockText = text(axTanks, 5.2, 0.25, "", "HorizontalAlignment", "center", "FontWeight", "bold", "FontSize", 10.5);
 
     % Right top panel: Tank 1 & Tank 2 tracking vs reference
-    axH = axes("Parent", fig, "Position", [0.56, 0.70, 0.41, 0.23]);
+    axH = axes("Parent", fig, "Position", [0.56, rightPanelY(1), 0.41, rightPanelHeight]);
     hold(axH, "on");
+    if hasSlack
+        fill(axH, [tMin; flipud(tMin)], [refs(:, 1) + sim.gamma; flipud(refs(:, 1) - sim.gamma)], matlabBlue, "FaceAlpha", 0.10, "EdgeColor", "none", "HandleVisibility", "off");
+        fill(axH, [tMin; flipud(tMin)], [refs(:, 2) + sim.gamma; flipud(refs(:, 2) - sim.gamma)], matlabYellow, "FaceAlpha", 0.10, "EdgeColor", "none", "HandleVisibility", "off");
+    end
     plot(axH, tMin, result.trueHeights(:, 1), "-", "Color", matlabBlue, "LineWidth", 1.3, "DisplayName", "y1");
     plot(axH, tMin, result.reference(1, :), "--", "Color", matlabOrange, "LineWidth", 1.1, "DisplayName", "r1");
     plot(axH, tMin, result.trueHeights(:, 2), "-", "Color", matlabYellow, "LineWidth", 1.3, "DisplayName", "y2");
     plot(axH, tMin, result.reference(2, :), ":", "Color", matlabPurple, "LineWidth", 1.2, "DisplayName", "r2");
     cursorH = xline(axH, tMin(1), "r-", "LineWidth", 1.2, "HandleVisibility", "off");
     ylabel(axH, "Height [cm]");
-    title(axH, "Controlled Levels & References");
+    if hasSlack
+        title(axH, "Controlled Levels, References & Deadband");
+    else
+        title(axH, "Controlled Levels & References");
+    end
     legend(axH, "Location", "best", "NumColumns", 2);
     grid(axH, "on");
 
     % Right middle panel: applied pump flows
-    axF = axes("Parent", fig, "Position", [0.56, 0.39, 0.41, 0.23]);
+    axF = axes("Parent", fig, "Position", [0.56, rightPanelY(2), 0.41, rightPanelHeight]);
     hold(axF, "on");
     stairs(axF, inputTimeMin, pumpFlows(1, :), "-", "Color", matlabBlue, "LineWidth", 1.3, "DisplayName", "F1");
     stairs(axF, inputTimeMin, pumpFlows(2, :), "-", "Color", matlabOrange, "LineWidth", 1.3, "DisplayName", "F2");
@@ -174,7 +215,7 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     ylim(axF, [0, 600]);
 
     % Right bottom panel: F3 and F4 disturbance flows
-    axD = axes("Parent", fig, "Position", [0.56, 0.08, 0.41, 0.23]);
+    axD = axes("Parent", fig, "Position", [0.56, rightPanelY(3), 0.41, rightPanelHeight]);
     hold(axD, "on");
     stairs(axD, distTimeMin, f3Series, "r-", "LineWidth", 1.3, "DisplayName", "F3");
     stairs(axD, distTimeMin, f4Series, "m-", "LineWidth", 1.3, "DisplayName", "F4");
@@ -184,6 +225,32 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
     title(axD, "Top Disturbance Flows (F3 & F4)");
     legend(axD, "Location", "best");
     grid(axD, "on");
+
+    if hasSlack
+        axEta = axes("Parent", fig, "Position", [0.56, rightPanelY(4), 0.41, rightPanelHeight]);
+        hold(axEta, "on");
+        stairs(axEta, slackTimeMin, slackValues(1, :), "-", "Color", matlabBlue, "LineWidth", 1.3, "DisplayName", "eta1");
+        stairs(axEta, slackTimeMin, slackValues(2, :), "-", "Color", matlabYellow, "LineWidth", 1.3, "DisplayName", "eta2");
+        overLimit1 = slackValues(1, :) > 10;
+        overLimit2 = slackValues(2, :) > 10;
+        if any(overLimit1)
+            plot(axEta, slackTimeMin(overLimit1), 10 * ones(1, sum(overLimit1)), "^", "Color", matlabBlue, "MarkerFaceColor", matlabBlue, "HandleVisibility", "off");
+        end
+        if any(overLimit2)
+            plot(axEta, slackTimeMin(overLimit2), 10 * ones(1, sum(overLimit2)), "^", "Color", matlabYellow, "MarkerFaceColor", matlabYellow, "HandleVisibility", "off");
+        end
+        cursorEta = xline(axEta, tMin(1), "r-", "LineWidth", 1.2, "HandleVisibility", "off");
+        xlabel(axEta, "Time [min]");
+        ylabel(axEta, "Slack [cm]");
+        title(axEta, "First-Step Planned Output Slack (0-10 cm)");
+        legend(axEta, "Location", "best");
+        grid(axEta, "on");
+        ylim(axEta, [0, 10]);
+        yticks(axEta, 0:2:10);
+        if any(overLimit1) || any(overLimit2)
+            text(axEta, 0.99, 0.90, "Triangles: >10 cm", "Units", "normalized", "HorizontalAlignment", "right", "VerticalAlignment", "top", "FontSize", 8);
+        end
+    end
 
     nextReportPct = 10;
     tStart = tic;
@@ -216,19 +283,39 @@ function outputPath = animateFourTankToMp4(result, sim, outputPath, totalDuratio
         gaugeF2Fill.Position = [bg2(1), bg2(2), bg2(3), max(0.01, bg2(4) * (pct2 / 100))];
         gaugeF2Text.String = sprintf("%.0f%%", pct2);
 
+        if hasSlack
+            etaNow = nan(2, 1);
+            if idx > 1
+                etaNow = slackValues(:, idx - 1);
+            end
+            for k = 1:2
+                bg = slackGaugeBg(k).Position;
+                if isfinite(etaNow(k))
+                    fillFraction = min(max(etaNow(k), 0), 10) / 10;
+                    slackGaugeText(k).String = sprintf("eta%d: %.1f/10 cm", k, etaNow(k));
+                else
+                    fillFraction = 0;
+                    slackGaugeText(k).String = sprintf("eta%d: --/10 cm", k);
+                end
+                slackGaugeFill(k).Position = [bg(1), bg(2), max(0.01, bg(3) * fillFraction), bg(4)];
+            end
+        end
+
         clockText.String = sprintf("t = %.2f min  (\\gamma_1=%.2f, \\gamma_2=%.2f)", nowMin, gamma1, gamma2);
 
         cursorH.Value = nowMin;
         cursorF.Value = nowMin;
         cursorD.Value = nowMin;
+        if hasSlack
+            cursorEta.Value = nowMin;
+        end
 
         drawnow;
         writeVideo(vw, getframe(fig));
 
         pctDone = 100 * (frameNumber / numel(frameIndices));
         if pctDone >= nextReportPct
-            fprintf("Rendering animation: %d%% (%d/%d frames, %.1fs elapsed)\n", ...
-                nextReportPct, frameNumber, numel(frameIndices), toc(tStart));
+            fprintf("Rendering animation: %d%% (%d/%d frames, %.1fs elapsed)\n", nextReportPct, frameNumber, numel(frameIndices), toc(tStart));
             nextReportPct = nextReportPct + 10;
         end
     end

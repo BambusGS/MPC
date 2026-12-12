@@ -27,6 +27,7 @@ function result = runClosedLoopSimulation(p, sim, model, controller, backend, se
     result.t = sim.t(:);
     result.reference = referenceTrajectory;
     result.nominalInput = nominalInput;
+    result.slack = zeros(nOutputs, nSamples - 1);
 
     if backend == "linear"
         result = runLinear(p, sim, model, controller, referenceTrajectory, useScheduledReference, result);
@@ -59,6 +60,9 @@ function result = runLinear(p, sim, model, controller, referenceTrajectory, useS
         output(:, k + 1) = Ypred(:, 1);
         inputDeviation(:, k) = uApply;
         stateEstimate(:, k + 1) = xhat;
+        if string(controller.name) == "P10"
+            result.slack(:, k) = info.slack;
+        end
         uPrevious = uApply;
     end
 
@@ -101,6 +105,7 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
     result.stateEstimate = zeros(nFilterStates, nSamples);
     result.pumpFlow = zeros(nInputs, nSamples - 1);
     result.inputDeviation = zeros(nInputs, nSamples - 1);
+    result.slack = zeros(nOutputs, nSamples - 1);
     result.disturbance = zeros(nSamples, 2);
     result.measurementNoise = scenario.measurementNoise.';
 
@@ -139,6 +144,9 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
         validateSolution(controller, sim, Ustar, uApply, info, xFiltered, what, R, uPrevious, constraints);
 
         result.inputDeviation(:, k) = uApply;
+        if string(controller.name) == "P10"
+            result.slack(:, k) = info.slack;
+        end
         result.pumpFlow(:, k) = max(nominalInput + uApply, 0);
         appliedInputDeviation = result.pumpFlow(:, k) - nominalInput;
 
@@ -165,7 +173,7 @@ function [Ustar, uApply, info] = solveController(controller, xhat, what, R, uPre
     switch string(controller.name)
         case "P8"
             [Ustar, uApply, info] = mpc_compute(controller.mpc, xhat, what, R, uPrevious);
-        case "P9"
+        case {"P9", "P10"}
             [Ustar, uApply, info] = mpc_compute_qp(controller.mpc, xhat, what, R, uPrevious, constraints);
         otherwise
             error("runClosedLoopSimulation:unknownController", "Unsupported controller '%s'.", char(controller.name));
@@ -185,35 +193,59 @@ function validateSolution(controller, sim, Ustar, uApply, info, xhat, what, R, u
         if norm(uApply - uGain, inf) > predictionTolerance
             error("runClosedLoopSimulation:gainMismatch", "The computed input does not match the affine control law.");
         end
-    elseif string(controller.name) == "P9"
+    elseif any(string(controller.name) == ["P9", "P10"])
         if info.exitflag <= 0
             error("runClosedLoopSimulation:solverFailure", "The QP solver failed with exit flag %d.", info.exitflag);
         end
         tolerance = 1e-6;
         plannedInputIncrements = ctrl.Lambda * Ustar;
-        if any(Ustar < constraints.l - tolerance) || any(Ustar > constraints.u + tolerance) || any(plannedInputIncrements < constraints.bl - tolerance) || any(plannedInputIncrements > constraints.bu + tolerance)
+        if any(Ustar < constraints.l - tolerance) || any(Ustar > constraints.u + tolerance)
             error("runClosedLoopSimulation:constraintViolation", "%s returned an input plan that violates its constraints.", char(controller.name));
+        end
+        if string(controller.name) == "P9"
+            if any(plannedInputIncrements < constraints.bl - tolerance) || any(plannedInputIncrements > constraints.bu + tolerance)
+                error("runClosedLoopSimulation:constraintViolation", "%s returned an input plan that violates its constraints.", char(controller.name));
+            end
+        else
+            d = ctrl.I0 * uPrevious;
+            rateLower = -constraints.maxChange + d;
+            rateUpper = constraints.maxChange + d;
+            c = R - info.b;
+            outputError = ctrl.Gamma * Ustar - c;
+            if numel(info.eta) ~= ctrl.nSlackVariables || ...
+                    any(plannedInputIncrements < rateLower - tolerance) || ...
+                    any(plannedInputIncrements > rateUpper + tolerance) || ...
+                    any(info.eta < -tolerance) || ...
+                    any(outputError > ctrl.gammaStack + info.eta + tolerance) || ...
+                    any(outputError < -ctrl.gammaStack - info.eta - tolerance)
+                error("runClosedLoopSimulation:constraintViolation", "%s returned a plan that violates its rate or soft-output constraints.", char(controller.name));
+            end
         end
     end
 end
 
 function constraints = buildInputConstraints(controller, sim, uPrevious)
     constraints = struct();
-    if string(controller.name) ~= "P9"
+    controllerName = string(controller.name);
+    if ~any(controllerName == ["P9", "P10"])
         return;
     end
     if ~isfield(sim, "inputMin") || ~isfield(sim, "inputMax") || ~isfield(sim, "maxInputChange")
-        error("runClosedLoopSimulation:missingInputConstraints", "P9 requires sim.inputMin, sim.inputMax, and sim.maxInputChange.");
+        error("runClosedLoopSimulation:missingInputConstraints", "%s requires sim.inputMin, sim.inputMax, and sim.maxInputChange.", char(controllerName));
     end
 
     ctrl = controller.mpc;
     nominalInput = [sim.F1; sim.F2];
     constraints.l = repmat(sim.inputMin - nominalInput, ctrl.N, 1);
     constraints.u = repmat(sim.inputMax - nominalInput, ctrl.N, 1);
-    constraints.A = ctrl.Lambda;
     maxChange = repmat(sim.maxInputChange, ctrl.N, 1);
-    constraints.bl = -maxChange + ctrl.I0 * uPrevious;
-    constraints.bu = maxChange + ctrl.I0 * uPrevious;
+    if controllerName == "P9"
+        constraints.A = ctrl.Lambda;
+        constraints.bl = -maxChange + ctrl.I0 * uPrevious;
+        constraints.bu = maxChange + ctrl.I0 * uPrevious;
+    else
+        constraints.maxChange = maxChange;
+    end
 end
 
 function [referenceTrajectory, useScheduledReference] = prepareReference(sim, model, nSamples, referenceTrajectory)
@@ -283,4 +315,15 @@ function metrics = computeProblem11Metrics(result, sim)
     upperViolation = max(result.pumpFlow - sim.inputMax, 0);
     metrics.inputViolationCount = nnz(lowerViolation > 1e-8 | upperViolation > 1e-8);
     metrics.maxInputViolation = max([lowerViolation(:); upperViolation(:); 0]);
+    if strcmp(result.controller, "P10")
+        metrics.slackIntegral = sum(result.slack, 2) * sim.Ts;
+        metrics.maxSlack = max(result.slack, [], 2);
+        metrics.totalSlackIntegral = sum(metrics.slackIntegral);
+        metrics.peakSlack = max(metrics.maxSlack);
+    else
+        metrics.slackIntegral = nan(2, 1);
+        metrics.maxSlack = nan(2, 1);
+        metrics.totalSlackIntegral = nan;
+        metrics.peakSlack = nan;
+    end
 end

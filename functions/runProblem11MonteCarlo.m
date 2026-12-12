@@ -3,7 +3,7 @@ function summary = runProblem11MonteCarlo(p, sim, models, controllerConfigs, dis
         displayFigures = false;
     end
     nRows = numel(models) * numel(sim.backends) * numel(sim.controllers) * sim.monteCarloRuns;
-    rowTemplate = struct("Model", "", "Controller", "", "Backend", "", "Seed", 0, "IAE_Tank1", 0, "IAE_Tank2", 0, "RMSE_Tank1", 0, "RMSE_Tank2", 0, "PeakError_Tank1", 0, "PeakError_Tank2", 0, "InputEffort_F1", 0, "InputEffort_F2", 0, "InputViolationCount", 0, "MaxInputViolation", 0);
+    rowTemplate = struct("Model", "", "Controller", "", "Backend", "", "Seed", 0, "IAE_Tank1", 0, "IAE_Tank2", 0, "RMSE_Tank1", 0, "RMSE_Tank2", 0, "PeakError_Tank1", 0, "PeakError_Tank2", 0, "InputEffort_F1", 0, "InputEffort_F2", 0, "InputViolationCount", 0, "MaxInputViolation", 0, "SoftSlackIntegral", 0, "PeakSoftSlack", 0);
     rows = repmat(rowTemplate, nRows, 1);
     statisticsRows = cell(0, 8);
     rowIndex = 0;
@@ -17,7 +17,7 @@ function summary = runProblem11MonteCarlo(p, sim, models, controllerConfigs, dis
             controller = controllerConfigs(modelIndex, controllerIndex);
             for backendIndex = 1:numel(sim.backends)
                 backend = sim.backends(backendIndex);
-                metricRows = zeros(sim.monteCarloRuns, 7);
+                metricRows = zeros(sim.monteCarloRuns, 9);
                 runResults = cell(sim.monteCarloRuns, 1);
                 for trial = 1:sim.monteCarloRuns
                     seed = sim.randomSeed + trial - 1;
@@ -40,7 +40,9 @@ function summary = runProblem11MonteCarlo(p, sim, models, controllerConfigs, dis
                     rows(rowIndex).InputEffort_F2 = metrics.inputEffort(2);
                     rows(rowIndex).InputViolationCount = metrics.inputViolationCount;
                     rows(rowIndex).MaxInputViolation = metrics.maxInputViolation;
-                    metricRows(trial, :) = [sum(metrics.iae), mean(metrics.rmse), sum(metrics.peakError), sum(metrics.inputEffort), metrics.inputViolationCount, metrics.maxInputViolation, seed];
+                    rows(rowIndex).SoftSlackIntegral = metrics.totalSlackIntegral;
+                    rows(rowIndex).PeakSoftSlack = metrics.peakSlack;
+                    metricRows(trial, :) = [sum(metrics.iae), mean(metrics.rmse), sum(metrics.peakError), sum(metrics.inputEffort), metrics.inputViolationCount, metrics.maxInputViolation, metrics.totalSlackIntegral, metrics.peakSlack, seed];
 
                     pctDone = 100 * rowIndex / nRows;
                     if pctDone >= nextProgressPct
@@ -76,14 +78,19 @@ function plotMonteCarloHistograms(metricRows, modelName, controllerName, backend
     else
         visibility = "off";
     end
-    metricNames = ["tracking_iae", "tracking_rmse", "peak_error", "input_effort", "input_violation_count", "max_input_violation"];
-    metricLabels = ["Sum of IAE [cm s]", "Mean RMSE [cm]", "Sum of peak errors [cm]", "Input effort [(cm^3/s)^2 s]", "Input violation count", "Maximum input violation [cm^3/s]"];
-    plotReasons = ["Output Tracking Err. (IAE)", "Output Tracking Err. (RMSE)", "Peak Output Err.", "Input Effort", "Input Violations", "Max Input Violation"];
+    metricNames = ["tracking_iae", "tracking_rmse", "peak_error", "input_effort", "input_violation_count", "max_input_violation", "soft_slack_integral", "peak_soft_slack"];
+    metricLabels = ["Sum of IAE [cm s]", "Mean RMSE [cm]", "Sum of peak errors [cm]", "Input effort [(cm^3/s)^2 s]", "Input violation count", "Maximum input violation [cm^3/s]", "Total optimized slack [cm s]", "Peak optimized slack [cm]"];
+    plotReasons = ["Output Tracking Err. (IAE)", "Output Tracking Err. (RMSE)", "Peak Output Err.", "Input Effort", "Input Violations", "Max Input Violation", "Optimized Slack Integral", "Peak Optimized Slack"];
     if ~exist(sim.figureDirectory, "dir")
         mkdir(sim.figureDirectory);
     end
     titleResult = struct("model", modelName, "controller", controllerName, "backend", backend);
-    for j = 1:numel(metricNames)
+    if string(controllerName) == "P10"
+        metricIndices = 1:numel(metricNames);
+    else
+        metricIndices = 1:6;
+    end
+    for j = metricIndices
         titleText = problem11FigureTitle(titleResult, sprintf("%s (%d runs) | MC: %s", backend, sim.monteCarloRuns, plotReasons(j)));
         fig = figure("Name", titleText, "Visible", visibility, "Units", "pixels", "Position", [100, 100, 840, 690]);
         layout = tiledlayout(fig, 1, 1, "TileSpacing", "compact", "Padding", "loose");
@@ -105,6 +112,9 @@ end
 
 function rows = appendStatistics(rows, metricRows, modelName, controllerName, backend)
     metricNames = ["tracking_iae", "tracking_rmse", "peak_error", "input_effort", "input_violation_count", "max_input_violation"];
+    if string(controllerName) == "P10"
+        metricNames(end + 1:end + 2) = ["soft_slack_integral", "peak_soft_slack"];
+    end
     for metricIndex = 1:numel(metricNames)
         values = sort(metricRows(:, metricIndex));
         p95Index = max(1, ceil(0.95 * numel(values)));

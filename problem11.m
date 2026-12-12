@@ -10,7 +10,7 @@ RUN_MODE = "single"; % "single", "multi" for Monte Carlo, or "compare" step know
 MODEL = "P5"; % Prediction model selector: "P4" or "P5"
 BACKEND = "non-lin"; % Plant backend: "non-lin"
 DISPLAY_PLOTS = false; % Figures are saved regardless of visibility.
-OUTPUT_ANIMATION = false; % Create an mp4 animation of the four-tank system.
+OUTPUT_ANIMATION = true; % Create an mp4 animation of the four-tank system.
 if exist("P11_SETTINGS", "var")
     RUN_MODE = P11_SETTINGS.RUN_MODE;
     MODEL = P11_SETTINGS.MODEL;
@@ -46,8 +46,13 @@ models = buildModel(MODEL, p, sim, artifacts);
 controllerConfigs = repmat(struct("name", "", "mpc", []), numel(models), numel(sim.controllers));
 for modelIndex = 1:numel(models)
     for controllerIndex = 1:numel(sim.controllers)
-        controllerConfigs(modelIndex, controllerIndex).name = sim.controllers(controllerIndex);
-        controllerConfigs(modelIndex, controllerIndex).mpc = mpc_design(models(modelIndex).A, models(modelIndex).B, models(modelIndex).C, models(modelIndex).G, sim.Np, sim.Q, sim.S);
+        controllerName = sim.controllers(controllerIndex);
+        controllerConfigs(modelIndex, controllerIndex).name = controllerName;
+        if controllerName == "P10"
+            controllerConfigs(modelIndex, controllerIndex).mpc = mpc_design_soft(models(modelIndex).A, models(modelIndex).B, models(modelIndex).C, models(modelIndex).G, sim.Np, sim.Q, sim.S, sim.Weta, sim.gamma);
+        else
+            controllerConfigs(modelIndex, controllerIndex).mpc = mpc_design(models(modelIndex).A, models(modelIndex).B, models(modelIndex).C, models(modelIndex).G, sim.Np, sim.Q, sim.S);
+        end
     end
 end
 
@@ -57,10 +62,16 @@ if RUN_MODE == "single"
             controller = controllerConfigs(modelIndex, controllerIndex);
             result = runClosedLoopSimulation(p, sim, models(modelIndex), controller, BACKEND, sim.randomSeed);
             plotMPCrun(result, sim, DISPLAY_PLOTS);
+            if controller.name == "P10"
+                plotP10SoftConstraints(result, sim, DISPLAY_PLOTS);
+            end
             if strcmp(BACKEND, "non-lin")
                 plotP11DisturbanceNoise(result, sim, DISPLAY_PLOTS);
             end
             fprintf("%s/%s/%s: IAE [%.3g, %.3g] cm s; max input violation %.3g cm^3/s.\n", char(models(modelIndex).name), char(controller.name), char(BACKEND), result.metrics.iae(1), result.metrics.iae(2), result.metrics.maxInputViolation);
+            if controller.name == "P10"
+                fprintf("  Soft slack integral [%.3g, %.3g] cm s; peak slack [%.3g, %.3g] cm.\n", result.metrics.slackIntegral(1), result.metrics.slackIntegral(2), result.metrics.maxSlack(1), result.metrics.maxSlack(2));
+            end
             if OUTPUT_ANIMATION
                 fprintf("Creating animation for %s/%s/%s (may take minutes)\n", char(models(modelIndex).name), char(controller.name), char(BACKEND));
                 animateFourTankToMp4(result, sim);
@@ -76,15 +87,33 @@ elseif RUN_MODE == "compare"
     unknownSim.announceUnknownStep = false;
 
     for modelIndex = 1:numel(models)
+        p9KnownResult = [];
+        p9UnknownResult = [];
+        p10KnownResult = [];
+        p10UnknownResult = [];
         for controllerIndex = 1:numel(sim.controllers)
             controller = controllerConfigs(modelIndex, controllerIndex);
             knownResult = runClosedLoopSimulation(p, knownSim, models(modelIndex), controller, BACKEND, sim.randomSeed);
             unknownResult = runClosedLoopSimulation(p, unknownSim, models(modelIndex), controller, BACKEND, sim.randomSeed);
             plotProblem11Knowns(knownResult, unknownResult, sim, DISPLAY_PLOTS);
-            fprintf("%s/%s/%s: IAE with both steps known [%.3g, %.3g] cm s; both unknown [%.3g, %.3g] cm s.\n", ...
-                char(models(modelIndex).name), char(controller.name), char(BACKEND), ...
-                knownResult.metrics.iae(1), knownResult.metrics.iae(2), ...
-                unknownResult.metrics.iae(1), unknownResult.metrics.iae(2));
+            if controller.name == "P10"
+                plotP10SoftConstraints(knownResult, sim, DISPLAY_PLOTS, unknownResult);
+            end
+            fprintf("%s/%s/%s: IAE with both steps known [%.3g, %.3g] cm s; both unknown [%.3g, %.3g] cm s.\n", char(models(modelIndex).name), char(controller.name), char(BACKEND), knownResult.metrics.iae(1), knownResult.metrics.iae(2), unknownResult.metrics.iae(1), unknownResult.metrics.iae(2));
+            if controller.name == "P10"
+                fprintf("  Total soft slack [%.3g, %.3g] cm s (known/unknown); peak [%.3g, %.3g] cm.\n", knownResult.metrics.totalSlackIntegral, unknownResult.metrics.totalSlackIntegral, knownResult.metrics.peakSlack, unknownResult.metrics.peakSlack);
+            end
+            if controller.name == "P9"
+                p9KnownResult = knownResult;
+                p9UnknownResult = unknownResult;
+            elseif controller.name == "P10"
+                p10KnownResult = knownResult;
+                p10UnknownResult = unknownResult;
+            end
+        end
+        if ~isempty(p9KnownResult) && ~isempty(p10KnownResult)
+            plotProblem11P9P10BandViolations(p9KnownResult, p10KnownResult, sim, DISPLAY_PLOTS, "steps_known");
+            plotProblem11P9P10BandViolations(p9UnknownResult, p10UnknownResult, sim, DISPLAY_PLOTS, "steps_unknown");
         end
     end
 else
