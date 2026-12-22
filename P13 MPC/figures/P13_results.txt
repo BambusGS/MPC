@@ -1,0 +1,25 @@
+=== 13 Economic MPC: problem data ===
+Identified parameters (Problem 12): [1.23 1.23 1.266 1.262 0.5866 0.6851]
+  from D:\M.Sc. Autonomous Systems - DTU\Fall Semester 2026\MPC\MPC\P13 MPC\..\..\Prob 12\figures\P12_results.mat
+Minimum levels z_min = [20 30] cm, back-off [1 1] cm, input bounds [50, 500] cm^3/s
+Economic steady state at z_min + back-off: u = [267.6 135.5] cm^3/s (identified model), [261.9 139.8] (true model)
+  pumped volume 4.03 L per sample, versus 6.00 L at the Problem 11 operating point u = [300 300]
+LEMPC linearization point: h = [21.00 31.00 2.73 14.19] cm, time constants [22.4 51.2 64.0 77.7] s
+
+Open-loop OCP at t = 8 min, NEMPC: 19 iterations, 4.028 s, predicted cost 246.45, max |z_pred - z_true| = 0.39 cm
+Open-loop OCP at t = 8 min, LEMPC: 14 iterations, 0.159 s, predicted cost 248.87, max |z_pred - z_true| = 0.81 cm
+
+=== 13 Closed-loop comparison (60 min) ===
+Price  Controller     |     Cost |  vs trk | Water[L] |   c_avg | IAV h1,h2[cm s] | max viol[cm]  | below [%]     | CPU mean/max[s] | fail
+slow   NEMPC          |   3167.4 |  -1.60% |   1502.3 |   2.108 |   145.3   105.4 |  1.07  1.46   |  11.4   7.5   |  0.244  0.586   |    0
+slow   LEMPC          |   3168.6 |  -1.56% |   1493.7 |   2.121 |   159.5   112.6 |  1.23  1.47   |  11.9   7.8   |  0.054  0.067   |    0
+slow   Tracking NMPC  |   3218.9 |   0.00% |   1471.2 |   2.188 |   186.7   105.9 |  1.68  1.44   |  12.7   7.8   |  0.084  0.294   |    0
+fast   NEMPC          |   2953.7 |  -7.63% |   1620.9 |   1.822 |    99.1    82.9 |  0.90  1.47   |   8.3   4.4   |  0.257  0.371   |    0
+fast   LEMPC          |   2955.6 |  -7.57% |   1584.3 |   1.866 |   111.7    89.5 |  0.99  1.46   |   9.4   5.0   |  0.059  0.077   |    0
+fast   Tracking NMPC  |   3197.8 |   0.00% |   1471.2 |   2.174 |   186.7   105.9 |  1.68  1.44   |  12.7   7.8   |  0.090  0.268   |    0
+slow, NEMPC         : mean level over 45-60 min = [21.77 32.39] cm, mean(d_hat - d) F3,F4 = [3.44 -4.50] cm^3/s
+slow, LEMPC         : mean level over 45-60 min = [21.62 32.08] cm, mean(d_hat - d) F3,F4 = [2.73 -4.55] cm^3/s
+slow, Tracking NMPC : mean level over 45-60 min = [21.02 31.08] cm, mean(d_hat - d) F3,F4 = [3.28 -4.51] cm^3/s
+fast, NEMPC         : mean level over 45-60 min = [23.85 36.56] cm, mean(d_hat - d) F3,F4 = [3.56 -4.31] cm^3/s
+fast, LEMPC         : mean level over 45-60 min = [23.37 35.56] cm, mean(d_hat - d) F3,F4 = [3.35 -2.73] cm^3/s
+fast, Tracking NMPC : mean level over 45-60 min = [21.02 31.08] cm, mean(d_hat - d) F3,F4 = [3.28 -4.51] cm^3/s
