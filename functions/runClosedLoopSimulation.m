@@ -3,8 +3,12 @@ function result = runClosedLoopSimulation(p, sim, model, controller, backend, se
         referenceTrajectory = [];
     end
     backend = lower(string(backend));
-    if ~isscalar(backend) || ~any(backend == ["linear", "non-lin"])
-        error("runClosedLoopSimulation:unknownBackend", "backend must be 'linear' or 'non-lin'.");
+    % nominal: the prediction model is the plant, no noise, exact state (Ch. 8-10)
+    % linear:  linearized physical model (Ch. 5) as plant, same noise, disturbances,
+    %          Kalman filter and loop as the nonlinear backend (Ch. 11)
+    % non-lin: nonlinear mass balances integrated with ode45 (Ch. 11)
+    if ~isscalar(backend) || ~any(backend == ["nominal", "linear", "non-lin"])
+        error("runClosedLoopSimulation:unknownBackend", "backend must be 'nominal', 'linear' or 'non-lin'.");
     end
 
     nSamples = numel(sim.t);
@@ -27,12 +31,18 @@ function result = runClosedLoopSimulation(p, sim, model, controller, backend, se
     result.t = sim.t(:);
     result.reference = referenceTrajectory;
     result.nominalInput = nominalInput;
+    result.outputOffset = model.outputOffset(:); % steady-state levels, to plot nominal (deviation) runs in absolute levels
     result.slack = zeros(nOutputs, nSamples - 1);
+    if isfield(model, "biasStates")
+        result.biasStates = model.biasStates;
+    else
+        result.biasStates = [];
+    end
 
-    if backend == "linear"
+    if backend == "nominal"
         result = runLinear(p, sim, model, controller, referenceTrajectory, useScheduledReference, result);
     else
-        result = runNonlinear(p, sim, model, controller, seed, referenceTrajectory, useScheduledReference, result);
+        result = runNonlinear(p, sim, model, controller, seed, referenceTrajectory, useScheduledReference, result, backend);
     end
 end
 
@@ -74,7 +84,16 @@ function result = runLinear(p, sim, model, controller, referenceTrajectory, useS
     result.pumpFlow = inputDeviation + repmat(nominalInputFor(sim, nInputs), 1, nSamples - 1);
 end
 
-function result = runNonlinear(p, sim, model, controller, seed, referenceTrajectory, useScheduledReference, result)
+function result = runNonlinear(p, sim, model, controller, seed, referenceTrajectory, useScheduledReference, result, backend)
+    % Shared closed loop for the "linear" and "non-lin" backends. Only the
+    % plant step differs, so both backends see identical noise realizations.
+    if nargin < 9
+        backend = "non-lin";
+    end
+    linearPlant = backend == "linear";
+    if linearPlant && (~isfield(model, "linearPlant") || isempty(model.linearPlant))
+        error("runClosedLoopSimulation:missingLinearPlant", "The linear backend needs model.linearPlant (Ch. 5 model). Pass disc to buildModel.");
+    end
     nSamples = numel(sim.t);
     nStates = size(model.A, 1);
     nFilterStates = size(model.kf.A, 1);
@@ -83,7 +102,7 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
     nominalInput = [sim.F1; sim.F2];
     op = model.operatingPoint;
 
-    initialStream = RandStream("mt19937ar", "Seed", sim.randomSeed);
+    initialStream = RandStream("mt19937ar", "Seed", seed); % was sim.randomSeed: identical initial conditions in every Monte Carlo run
     scenario.initialHeightOffset = sim.initialHeightStdFraction .* op.h .* randn(initialStream, 4, 1);
     scenario.initialDisturbanceOffset = sim.initialDisturbanceStd .* randn(initialStream, 2, 1);
 
@@ -93,6 +112,7 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
     scenario.disturbanceNoise = randn(2, nSamples - 1);
 
     trueMass = max(op.x + p.rho .* p.A .* scenario.initialHeightOffset, 0);
+    linearMassDeviation = trueMass - op.x; % state of the linear plant (mass deviations)
     disturbance = sim.initialDisturbance + scenario.initialDisturbanceOffset;
     xPredicted = zeros(nFilterStates, 1);
     PPredicted = model.kf.P0;
@@ -110,8 +130,14 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
     result.measurementNoise = scenario.measurementNoise.';
 
     for k = 1:nSamples
-        trueHeight = tankHeightsFromMasses(trueMass, p);
-        measured = systemSense(trueMass, p) + scenario.measurementNoise(:, k);
+        if linearPlant
+            trueMass = op.x + linearMassDeviation; % no clipping: the linear model may leave the physical range
+            trueHeight = trueMass ./ (p.rho .* p.A);
+            measured = trueHeight(1:2) + scenario.measurementNoise(:, k);
+        else
+            trueHeight = tankHeightsFromMasses(trueMass, p);
+            measured = systemSense(trueMass, p) + scenario.measurementNoise(:, k);
+        end
         result.disturbance(k, :) = disturbance.';
 
         measuredDeviation = measured - model.outputOffset;
@@ -150,9 +176,14 @@ function result = runNonlinear(p, sim, model, controller, seed, referenceTraject
         result.pumpFlow(:, k) = max(nominalInput + uApply, 0);
         appliedInputDeviation = result.pumpFlow(:, k) - nominalInput;
 
-        odeOptions = odeset("NonNegative", 1:4);
-        [~, intervalState] = ode45(@(t, x) quadrupleTankProcess(t, x, result.pumpFlow(:, k), disturbance, p), [sim.t(k), sim.t(k + 1)], trueMass, odeOptions);
-        trueMass = max(intervalState(end, :).', 0);
+        if linearPlant
+            plant = model.linearPlant; % ZOH discretization of the Ch. 5 model, inputs and disturbances held over Ts
+            linearMassDeviation = plant.A * linearMassDeviation + plant.B * appliedInputDeviation + plant.E * (disturbance - op.d);
+        else
+            odeOptions = odeset("NonNegative", 1:4);
+            [~, intervalState] = ode45(@(t, x) quadrupleTankProcess(t, x, result.pumpFlow(:, k), disturbance, p), [sim.t(k), sim.t(k + 1)], trueMass, odeOptions);
+            trueMass = max(intervalState(end, :).', 0);
+        end
         decay = exp(-p.disturbanceRate .* sim.Ts);
         disturbanceStd = p.disturbanceSigma .* sqrt((1 - decay.^2) ./ (2 .* p.disturbanceRate));
         disturbance = sim.initialDisturbance + decay .* (disturbance - sim.initialDisturbance) + disturbanceStd .* scenario.disturbanceNoise(:, k);

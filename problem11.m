@@ -8,7 +8,7 @@ addpath(fullfile(root, "Problem6_KF_Demo", "functions"));
 
 RUN_MODE = "single"; % "single", "multi" for Monte Carlo, or "compare" step knowledge.
 MODEL = "P5"; % Prediction model selector: "P4" or "P5"
-BACKEND = "non-lin"; % Plant backend: "non-lin"
+BACKEND = "non-lin"; % Plant backend: "linear" (Ch. 5 model as plant) or "non-lin"
 DISPLAY_PLOTS = false; % Figures are saved regardless of visibility.
 OUTPUT_ANIMATION = true; % Create an mp4 animation of the four-tank system.
 if exist("P11_SETTINGS", "var")
@@ -22,11 +22,14 @@ end
 if ~any(RUN_MODE == ["single", "multi", "compare"])
     error("problem11:runMode", "RUN_MODE must be 'single', 'multi', or 'compare'.");
 end
-if RUN_MODE ~= "multi" && BACKEND ~= "non-lin"
-    error("problem11:backend", "Problem 11 single and compare modes currently support only the nonlinear backend.");
+if ~any(BACKEND == ["linear", "non-lin"])
+    error("problem11:backend", "Problem 11 supports the 'linear' and 'non-lin' backends.");
 end
 if ~exist("G_final", "var")
     error("problem11:missingP4Models", "Run problem4_main.m first to create the identified P4 models in the workspace.");
+end
+if MODEL == "P4" && (~exist("markov", "var") || ~exist("Q_id", "var"))
+    error("problem11:missingP4NoiseModel", "Run problem6_noise_tuning.m after problem4_main.m to create Q_id for the P4 model.");
 end
 if MODEL == "P5" && ~exist("disc", "var")
     error("problem11:missingP5Model", "Run main_problem5.m after problem4_main.m to create the P5 model.");
@@ -39,6 +42,10 @@ sim.gamma2 = p.gamma(2);
 
 artifacts = struct();
 artifacts.G_final = G_final;
+if exist("markov", "var") && exist("Q_id", "var")
+    artifacts.markov = markov;
+    artifacts.Q_id = Q_id;
+end
 if exist("disc", "var")
     artifacts.disc = disc;
 end
