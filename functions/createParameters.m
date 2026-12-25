@@ -14,6 +14,7 @@ function p = createParameters()
     p.piecewiseSigma = [10; 20]; % Piecewise disturbance standard deviations [cm^3/s]
     p.disturbanceRate = [0.05; 0.05]; % Mean-reversion rates [1/s most probably]
     p.disturbanceSigma = [5; 5];    % Diffusion coefficients
+    p.offsetSigma = [5; 5];         % Per-sample std of the integrating offset states N (Ch. 6, sigma_N) [cm^3/s]
     p.measurementVariance = 1; % Variance of each level sensor [cm^2]
     p.measurementCovariance = kron(p.measurementVariance, eye(2)); % y1/y2 sensor noise covariance [cm^2]
 end

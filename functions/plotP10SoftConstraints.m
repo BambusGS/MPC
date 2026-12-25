@@ -80,7 +80,7 @@ title(ax, "First-Step Output Slack");
 legend(ax, "Location", "best");
 grid(ax, "on");
 
-if strcmp(result.backend, "linear")
+if strcmp(result.backend, "nominal")
     filePrefix = "problem10";
 else
     filePrefix = "problem11";
