@@ -18,6 +18,8 @@ function sim = createSimSettings(p)
     % Pump flow rates [cm^3/s]
     sim.F1 = 300;
     sim.F2 = 300;
+    sim.physicalInputMin = zeros(2, 1);
+    sim.physicalInputMax = 600 * ones(2, 1);
 
     % Additional flow parameters, if needed later
     sim.F3_mean = p.FMean(1);
@@ -37,4 +39,5 @@ function sim = createSimSettings(p)
     sim.integralTerm = zeros(2, 1);
 
     sim.randomSeed = 68;
+    sim.p4ModelIndex = 2; % representative identified P4 model: 25% step
 end
