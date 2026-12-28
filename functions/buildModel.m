@@ -16,6 +16,18 @@ function model = buildModel(modelForm, p, sim, artifacts)
     model.outputOffset = op.z;
     model.operatingPoint = op;
 
+    % Offset-free models (integrating disturbance states, Ch. 6) are the default.
+    % sim.offsetFree = false gives the models without integrators (Ch. 11 comparison).
+    offsetFree = ~isfield(sim, "offsetFree") || sim.offsetFree;
+    model.offsetFree = offsetFree;
+    model.biasStates = [];
+
+    % Linearized physical model (Ch. 5), used as plant by the "linear" backend.
+    model.linearPlant = [];
+    if isfield(artifacts, "disc") && ~isempty(artifacts.disc) && isfield(artifacts.disc, "det")
+        model.linearPlant = artifacts.disc.det;
+    end
+
     switch modelForm
         case "P4"
             if ~isfield(artifacts, "G_final") || isempty(artifacts.G_final)
@@ -34,28 +46,59 @@ function model = buildModel(modelForm, p, sim, artifacts)
                 error("buildModel:identifiedModelCount", "Expected the three identified Problem 4 models.");
             end
 
-            identifiedModel = minreal(ss(artifacts.G_final{modelIndex})); % Minimize the identified model to 4 states, as described in ch4 and ch6
-            [A, B, C, D] = ssdata(c2d(identifiedModel, sim.Ts, "zoh"));
-            if norm(D, "fro") > 1e-9
-                error("buildModel:p4DirectFeedthrough", "The P4 prediction model must have zero direct feedthrough.");
+            if ~isfield(artifacts, "markov") || isempty(artifacts.markov)
+                error("buildModel:missingMarkov", "P4 Markov parameters are missing. Run problem4_main.m first.");
             end
-            if size(A, 1) ~= 4
-                error("buildModel:p4EstimatorOrder", "The minimal P4 model has %d states; the configured P4 estimator covariance requires four.", size(A, 1));
+            if ~isfield(artifacts, "Q_id") || isempty(artifacts.Q_id)
+                error("buildModel:missingQid", "P4 noise model Q_id is missing. Run problem6_noise_tuning.m after problem4_main.m.");
+            end
+            if modelIndex ~= 2
+                error("buildModel:p4ModelIndex", "Q_id is tuned for the 25%% step model (sim.p4ModelIndex = 2).");
             end
 
-            model.description = sprintf("Problem 4, %.0f%% step model", stepPercent(modelIndex));
+            % Balanced 4-state realization from the Hankel matrix (Ch. 6),
+            % the same coordinates in which Q_id was tuned.
+            [Aid, Bid, Cid, Did] = markov2dss(artifacts.markov(:, :, :, modelIndex));
+            if norm(Did, "fro") > 1e-9
+                error("buildModel:p4DirectFeedthrough", "The P4 prediction model must have zero direct feedthrough.");
+            end
+            nId = size(Aid, 1);
+            if ~isequal(size(artifacts.Q_id), [nId, nId])
+                error("buildModel:p4EstimatorOrder", "Q_id is %dx%d but the realization has %d states.", size(artifacts.Q_id, 1), size(artifacts.Q_id, 2), nId);
+            end
+
+            % Offset-free model (Ch. 6): integrating input biases N,
+            % X_{k+1} = A X_k + B (U_k + N_k), N_{k+1} = N_k. The bias is part
+            % of A so that the MPC prediction carries it over the horizon.
+            nU = size(Bid, 2);
+            if offsetFree
+                A = [Aid, Bid; zeros(nU, nId), eye(nU)];
+                B = [Bid; zeros(nU, nU)];
+                C = [Cid, zeros(size(Cid, 1), nU)];
+                Qkf = blkdiag(artifacts.Q_id, diag(p.offsetSigma .^ 2));
+                model.biasStates = nId + (1:nU);
+                model.description = sprintf("Problem 4, %.0f%% step model, offset-free", stepPercent(modelIndex));
+            else
+                A = Aid;
+                B = Bid;
+                C = Cid;
+                Qkf = artifacts.Q_id;
+                model.description = sprintf("Problem 4, %.0f%% step model", stepPercent(modelIndex));
+            end
+            n = size(A, 1);
+
             model.A = A;
             model.B = B;
             model.C = C;
-            model.G = zeros(size(A, 1), 1);
+            model.G = zeros(n, 0);
             model.kf.A = A;
             model.kf.B = B;
             model.kf.C = C;
-            model.kf.G = eye(size(A, 1));
-            model.kf.Q = diag([15.0, 51.3, 26.3, 0.0]);
+            model.kf.G = eye(n);
+            model.kf.Q = Qkf;
             model.kf.R = p.measurementCovariance;
-            model.kf.P0 = 10 * eye(size(A, 1));
-            model.kf.S = zeros(size(A, 1), size(C, 1));
+            model.kf.P0 = 10 * eye(n);
+            model.kf.S = zeros(n, size(C, 1));
 
         case "P5"
             if ~isfield(artifacts, "disc") || isempty(artifacts.disc)
@@ -65,24 +108,34 @@ function model = buildModel(modelForm, p, sim, artifacts)
             if ~isfield(disc, "Ts") || abs(disc.Ts - sim.Ts) > 1e-9
                 error("buildModel:samplingTime", "The P5 model sampling time must match sim.Ts.");
             end
-            if ~isfield(disc, "det") || ~isfield(disc, "sde") || ~isfield(disc, "Rvv")
-                error("buildModel:invalidP5Model", "The P5 model must contain det, sde, and Rvv fields.");
+            if ~isfield(disc, "sdeN") || ~isfield(disc, "Rvv")
+                error("buildModel:invalidP5Model", "The P5 model must contain sdeN and Rvv fields. Rerun main_problem5.m.");
             end
 
-            model.description = "Problem 5, linearized model";
-            % Backend is linear stochastic, KF is linear stochastic too
-            model.A = disc.sde.A;
-            model.B = disc.sde.B;
-            model.C = disc.sde.C;
-            model.G = zeros(size(disc.sde.A, 1), 0);
-            model.kf.A = disc.sde.A;
-            model.kf.B = disc.sde.B;
-            model.kf.C = disc.sde.C;
-            model.kf.G = eye(size(disc.sde.A, 1));
-            model.kf.Q = disc.sde.Q;
+            % Offset-free mean-shift model (Ch. 6): [X; D; N] in R^8,
+            % the OU disturbances D revert to the random-walk mean shift N.
+            if offsetFree
+                sdeN = disc.sdeN;
+                n = size(sdeN.A, 1);
+                model.biasStates = n - 1:n;
+                model.description = "Problem 5, linearized model, offset-free";
+            else
+                sdeN = disc.sde; % OU disturbance states only, no mean shift
+                n = size(sdeN.A, 1);
+                model.description = "Problem 5, linearized model";
+            end
+            model.A = sdeN.A;
+            model.B = sdeN.B;
+            model.C = sdeN.C;
+            model.G = zeros(n, 0);
+            model.kf.A = sdeN.A;
+            model.kf.B = sdeN.B;
+            model.kf.C = sdeN.C;
+            model.kf.G = eye(n);
+            model.kf.Q = sdeN.Q;
             model.kf.R = disc.Rvv;
-            model.kf.P0 = 10 * eye(size(disc.sde.A, 1));
-            model.kf.S = zeros(size(disc.sde.A, 1), size(disc.sde.C, 1));
+            model.kf.P0 = 10 * eye(n);
+            model.kf.S = zeros(n, size(sdeN.C, 1));
     end
 
     validateModel(model);

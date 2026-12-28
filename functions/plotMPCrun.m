@@ -23,7 +23,7 @@ function plotMPCrun(result, sim, displayFigures)
     output = result.output;
     reference = result.reference;
     isDeviation = isfield(result, "outputMode") && result.outputMode == "deviation";
-    if strcmp(result.backend, "non-lin")
+    if ~strcmp(result.backend, "nominal")
         titleText = problem11FigureTitle(result, sprintf("%s (seed %d)", result.backend, result.seed));
     else
         titleText = sprintf("%s: %s model, %s MPC, %s backend", problemLabel(result), result.model, result.controller, result.backend);
@@ -53,12 +53,12 @@ function plotMPCrun(result, sim, displayFigures)
     ax = nexttile;
     hold(ax, "on");
     stairs(ax, inputTimeMinutes, result.pumpFlow(1, :).', "-", "Color", matlabBlue, "LineWidth", 1.4, "DisplayName", "F1 real");
-    if strcmp(result.backend, "non-lin")
+    if ~strcmp(result.backend, "nominal")
         requestedFlow1 = nominalFlows(1) + result.inputDeviation(1, :).';
         stairs(ax, inputTimeMinutes, requestedFlow1, ":", "Color", pump1RequestColor, "LineWidth", 1.2, "DisplayName", "F1 u");
     end
     stairs(ax, inputTimeMinutes, result.pumpFlow(2, :).', "-", "Color", matlabOrange, "LineWidth", 1.4, "DisplayName", "F2 real");
-    if strcmp(result.backend, "non-lin")
+    if ~strcmp(result.backend, "nominal")
         requestedFlow2 = nominalFlows(2) + result.inputDeviation(2, :).';
         stairs(ax, inputTimeMinutes, requestedFlow2, ":", "Color", pump2RequestColor, "LineWidth", 1.2, "DisplayName", "F2 u");
     end
@@ -77,7 +77,7 @@ function plotMPCrun(result, sim, displayFigures)
 end
 
 function prefix = problemFilePrefix(result)
-    if strcmp(result.backend, "linear")
+    if strcmp(result.backend, "nominal")
         prefix = sprintf("problem%s", result.controller(2:end));
     else
         prefix = 'problem11';
@@ -98,7 +98,7 @@ function [flowMin, flowMax] = pumpFlowLimits(result, sim)
 end
 
 function label = problemLabel(result)
-    if strcmp(result.backend, "linear")
+    if strcmp(result.backend, "nominal")
         label = result.controller;
     else
         label = 'P11';

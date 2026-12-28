@@ -10,7 +10,7 @@ function sim = createSimSettingsCL(p)
     sim.F1 = 300; % nominal pump 1 flow [cm^3/s]
     sim.F2 = 300; % nominal pump 2 flow [cm^3/s]
     sim.initialDisturbance = p.FMean; % initial disturbance flows [cm^3/s]
-    sim.reference = [30; 60]; % reference heights for tanks 1 and 2 [cm]
+    sim.reference = [30; 60]; % initial reference tank heights [cm]
     
     sim.knownStepTime = 20 * 60; % known reference step time [s]
     sim.knownStepOutput = 2; % tank changed by the known step

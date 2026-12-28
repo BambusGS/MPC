@@ -13,10 +13,13 @@ if ~exist("disc", "var") || isempty(disc)
     error("problem8:missingP5Model", "Run main_problem5.m after problem4_main.m before problem8.m.");
 end
 
+if ~exist("markov", "var") || ~exist("Q_id", "var")
+    error("problem8:missingP4NoiseModel", "Run problem6_noise_tuning.m after problem4_main.m before problem8.m.");
+end
 p = createParameters();
 sim = createSimSettings(p);
 sim.figureDirectory = fullfile(root, "figures");
-artifacts = struct("G_final", {G_final}, "disc", disc);
+artifacts = struct("G_final", {G_final}, "disc", disc, "markov", markov, "Q_id", Q_id);
 modelForms = ["P4", "P5"];
 models = buildModel(modelForms(1), p, sim, artifacts);
 for i = 2:numel(modelForms)
@@ -38,7 +41,7 @@ for i = 1:numel(models)
     model = models(i);
     controller.name = "P8";
     controller.mpc = mpc_design(model.A, model.B, model.C, model.G, predictionHorizon, eye(size(model.C, 1)), 1e-5 * eye(size(model.B, 2)));
-    result = runClosedLoopSimulation(p, sim, model, controller, "linear", sim.randomSeed, referenceTrajectory);
+    result = runClosedLoopSimulation(p, sim, model, controller, "nominal", sim.randomSeed, referenceTrajectory);
 
     postStep = sim.t >= stepTime;
     y1Overshoot = max(0, max(result.output(1, postStep) - referenceTrajectory(1, postStep)));

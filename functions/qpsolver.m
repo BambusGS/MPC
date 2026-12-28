@@ -29,6 +29,20 @@ function [x, info] = qpsolver(H, g, l, u, A, bl, bu, xinit)
     [x, fval, exitflag] = quadprog( ...
         H, g, Aineq, bineq, [], [], l, u, xinit, options);
 
+    % In rare Monte Carlo scenarios the interior-point method stalls close to
+    % the optimum without meeting its tolerance (exit flag 0, also with more
+    % iterations). The active-set method, started from that iterate, then
+    % solves the same QP exactly.
+    info.fallback = false;
+    if exitflag == 0
+        activeSetOptions = optimoptions("quadprog", ...
+            "Algorithm", "active-set", ...
+            "Display", solverDisplay);
+        [x, fval, exitflag] = quadprog( ...
+            H, g, Aineq, bineq, [], [], l, u, x, activeSetOptions);
+        info.fallback = true;
+    end
+
     info.exitflag = exitflag;
         % info.exitflag > 0  success
         % info.exitflag == 0 stopped without clear success
