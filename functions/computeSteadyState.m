@@ -1,9 +1,8 @@
 function op = computeSteadyState(u, d, p)
     % Steady state of the four-tank system for constant pump and disturbance flows
     %
-    % At steady state the outflow of every tank equals its inflow. The flows are
-    % solved starting with the top tanks (3 and 4), which do not depend on the
-    % others. Torricelli's law q = a*sqrt(2*g*h) is then inverted for the levels.
+    % The steady state x_s solves f(x_s, u, d, p) = 0. As in Problem 4, it is
+    % computed numerically with fsolve.
     %
     % Inputs:
     %   u: Pump flow rates [F1; F2] [cm^3/s]
@@ -21,20 +20,22 @@ function op = computeSteadyState(u, d, p)
 
     a = p.a;         % Pipe areas [cm^2]
     A = p.A;         % Tank areas [cm^2]
-    gamma = p.gamma; % Valve positions [-]
     g = p.g;         % Gravity [cm/s^2]
     rho = p.rho;     % Water density [g/cm^3]
 
-    % Outflow = inflow, top tanks first [cm^3/s]
-    q = zeros(4, 1);
-    q(3) = (1 - gamma(2)) * u(2) + d(1);
-    q(4) = (1 - gamma(1)) * u(1) + d(2);
-    q(1) = gamma(1) * u(1) + q(3);
-    q(2) = gamma(2) * u(2) + q(4);
+    % Solve dx/dt = f(x, u, d, p) = 0 for the tank masses [g]
+    x_guess = 5000 * ones(4, 1); % Initial guess, as in Problem 4
+    options = optimoptions('fsolve', 'Display', 'off', ...
+        'FunctionTolerance', 1e-12, 'StepTolerance', 1e-12);
+    [x, ~, exitflag] = fsolve(@(x) quadrupleTankProcess(0, x, u, d, p), ...
+        x_guess, options);
+    if exitflag <= 0
+        error('computeSteadyState:fsolve', 'fsolve did not find a steady state.');
+    end
 
-    % Invert Torricelli's law 
-    h = (q ./ a).^2 / (2 * g);
-    x = rho .* A .* h; % Masses [g]
+    % Levels and outflows (Torricelli's law) at the steady state
+    h = x ./ (rho .* A);         % Heights [cm]
+    q = a .* sqrt(2 * g * h);    % Outflows [cm^3/s]
 
     op.x = x;
     op.y = systemSense(x, p);
