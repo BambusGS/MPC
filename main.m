@@ -10,6 +10,11 @@ addpath(fullfile(projectRoot, "Problem6_KF_Demo", "functions"));
 % for some reason you need to run this script with F5, otherwise it does
 %   not find the functions/ folder ¯\_(ツ)_/¯
 
+% figures/ is not tracked by git, so create it on a fresh clone.
+if ~exist(fullfile(projectRoot, "figures"), "dir")
+    mkdir(fullfile(projectRoot, "figures"));
+end
+
 p = createParameters();
 sim = createSimSettings(p);
 
@@ -47,7 +52,15 @@ plotPumpFlow("Problem 2: SDE Disturbances - Pump Inputs", sim.t, sim.input, "fig
 plotPumpFlow("Problem 2: SDE Disturbances - Disturbance Flows", sde.t, sde.d.', "figures/problem2_sde_disturbances.png", {"F3", "F4"});
 
 %% Problem 3
-% TODO: do not make figures, save them with problem3_ prefix instead to figures/
+% four_tank_pid_P3.m clears the workspace (except RUN_MONTE_CARLO and
+% MONTE_CARLO_RUNS), so the setup is restored afterwards.
+run(fullfile(projectRoot, "four_tank_pid_P3.m"));
+
+projectRoot = fileparts(mfilename("fullpath"));
+addpath(fullfile(projectRoot, "functions"));
+addpath(fullfile(projectRoot, "Problem6_KF_Demo", "functions"));
+p = createParameters();
+sim = createSimSettings(p);
 
 %% Problem 4
 run(fullfile(projectRoot, "problem4_main.m"));
@@ -59,6 +72,9 @@ run(fullfile(projectRoot, "main_problem5.m"));
 %% Problem 6, static and dynamic Kalman filters
 
 run(fullfile(projectRoot, "main_problem6.m"));
+
+% Noise model (Q_id) of the Problem 4 model, needed by Problems 8-11.
+run(fullfile(projectRoot, "problem6_noise_tuning.m"));
 
 %% Problem 7, simple known quadratic program (QP) solver test
 
@@ -115,6 +131,9 @@ run(fullfile(projectRoot, "problem8.m"));
 
 %% Problem 9
 run(fullfile(projectRoot, "problem9.m"));
+
+%% Problem 10
+run(fullfile(projectRoot, "problem10.m"));
 
 %% Problem 11
 % Run all P4/P5 modes; only single mode creates animations.
