@@ -1,9 +1,13 @@
 %% Problem 3 - PID control of the Modified Four Tank System
 % Decentralised P, PI and PID control of the lower-tank levels h1 and h2.
-% The plant is the stochastic nonlinear model with piecewise-constant
-% disturbances F3, F4 and Gaussian measurement noise (Section 2.2).
+% The closed-loop scenario is that of the MPC simulations in Chapter 11
+% (createSimSettingsCL.m): same setpoint steps, seed, disturbances, measurement
+% noise, pump range and rate limit, so that the IAE values can be compared.
 
-clear; clc; close all;
+clearvars -except RUN_MONTE_CARLO MONTE_CARLO_RUNS; clc; close all;
+if ~exist('RUN_MONTE_CARLO', 'var'), RUN_MONTE_CARLO = true; end
+if ~exist('MONTE_CARLO_RUNS', 'var'), MONTE_CARLO_RUNS = []; end   % [] uses sim.monteCarloRuns
+addpath(fullfile(fileparts(mfilename('fullpath')), 'functions'));
 
 %% Physical parameters
 p.a     = 1.2272*ones(4,1);         % outlet cross-sectional areas [cm^2]
@@ -89,39 +93,37 @@ end
 fprintf('(GM factor: common scaling of both gains Kc at which the loop becomes unstable)\n\n');
 
 %% Predicted steady-state offsets of the P-controller (linear model)
-E   = p.rho*[0 0; 0 0; 1 0; 0 1];
-Gd0 = -Cz*(A\E);
+rStep1 = [30*1.35; 60];             % setpoints after the step in loop 1 [cm]
+rStep2 = [30*1.35; 60*0.70];        % setpoints after both steps [cm]
 S0  = inv(eye(2) + G0*diag(KcPI));
-fprintf('Linear P offsets e = S0*(dr - Gd0*dd) [cm]\n');
-fprintf('  after r1 step         : %s\n', mat2str((S0*[10; 0]).', 3));
-fprintf('  after r1 and r2 steps : %s\n', mat2str((S0*[10; -10]).', 3));
-fprintf('  after F3 step         : %s\n\n', mat2str((S0*([10; -10] - Gd0*[30; 0])).', 3));
+fprintf('Linear P offsets e = S0*(r - hs) [cm]\n');
+fprintf('  after r1 step         : %s\n', mat2str((S0*(rStep1 - hs(1:2))).', 3));
+fprintf('  after r1 and r2 steps : %s\n', mat2str((S0*(rStep2 - hs(1:2))).', 3));
+fprintf('\n');
 
-%% Test scenario
-tEnd  = 40*60;
-t     = (0:Ts:tEnd)';
-N     = numel(t);
-uMin  = [0; 0];
-uMax  = [500; 500];                 % pump capacity [cm^3/s]
+%% Test scenario (Chapter 11)
+pCL   = createParameters();
+sim   = createSimSettingsCL(pCL);
+t     = sim.t;
+N     = sim.N;
+uMin  = sim.inputMin;               % pump range of the input-constrained MPC [cm^3/s]
+uMax  = sim.inputMax;
+duMax = sim.maxInputChange;         % rate limit [cm^3/s per sample]
+tStep1 = sim.unknownStepTime/60;    % step in loop 1 [min]
+tStep2 = sim.knownStepTime/60;      % step in loop 2 [min]
 
-r = repmat(hs(1:2), 1, N);
-r(1, t >= 5*60)  = hs(1) + 10;      % setpoint step in loop 1
-r(2, t >= 15*60) = hs(2) - 10;      % setpoint step in loop 2
-
+r = repmat(sim.reference, 1, N);
+r(1, t >= sim.unknownStepTime) = rStep1(1);
+r(2, t >= sim.knownStepTime)   = rStep2(2);
 dBar = repmat(ds, 1, N);
-dBar(1, t >= 25*60) = ds(1) + 30;   % unmeasured step in F3
 
-rng(100, 'twister');
-sigD = [10; 20];                    % std. dev. of F3, F4 [cm^3/s]
-Rvv  = eye(2);                      % measurement noise covariance [cm^2]
-d    = max(0, dBar + sigD.*randn(2, N));
-v    = chol(Rvv, 'lower')*randn(2, N);
+[x0, d, v] = drawScenario(sim.randomSeed, xs, hs, ds, sim, pCL, p);
 
 %% Closed-loop simulations
-% Deterministic case: mean disturbances, no noise. Stochastic case: model (2.2).
+% Deterministic case: mean disturbances, no noise. Stochastic case: Chapter 11.
 for c = 1:numel(ctrl)
-    resDet(c) = simulateClosedLoop(ctrl(c), xs, us, t, r, dBar, 0*v, uMin, uMax, p); %#ok<SAGROW>
-    resSto(c) = simulateClosedLoop(ctrl(c), xs, us, t, r, d, v, uMin, uMax, p);       %#ok<SAGROW>
+    resDet(c) = simulateClosedLoop(ctrl(c), xs, us, t, r, dBar, 0*v, uMin, uMax, duMax, p); %#ok<SAGROW>
+    resSto(c) = simulateClosedLoop(ctrl(c), x0, us, t, r, d, v, uMin, uMax, duMax, p);       %#ok<SAGROW>
 end
 
 %% Performance metrics
@@ -129,25 +131,60 @@ fprintf('Deterministic case\n');
 fprintf('%-4s | %6s %6s | %6s %6s | %6s %6s | %6s %6s | %6s\n', 'Ctrl', 'IAE1', 'IAE2', ...
         't90', 'ts', 'e1', 'e2', 'eD1', 'eD2', 'dh2');
 for c = 1:numel(resDet)
-    resDet(c).metrics = trackingMetrics(t, r, resDet(c));
-    fprintf('%-4s | %6.1f %6.1f | %6.2f %6.2f | %6.2f %6.2f | %6.2f %6.2f | %6.2f\n', ...
+    resDet(c).metrics = trackingMetrics(t, r, resDet(c), tStep1, tStep2);
+    fprintf('%-4s | %6.0f %6.0f | %6.2f %6.2f | %6.2f %6.2f | %6.2f %6.2f | %6.2f\n', ...
             resDet(c).name, resDet(c).metrics);
 end
-fprintf('(IAE [cm min]; t90, ts [min] after the h1 step; e1, e2, eD1, eD2 [cm]; dh2 [cm])\n\n');
+fprintf('(IAE [cm s]; t90, ts [min] after the h1 step; e1, e2, eD1, eD2 [cm]; dh2 [cm])\n\n');
 
 fprintf('Stochastic case\n');
 fprintf('%-4s | %6s %6s | %6s %6s | %6s %6s\n', 'Ctrl', 'IAE1', 'IAE2', ...
         'sd_e1', 'sd_e2', 'TV1', 'TV2');
-iSS = t < 5*60;
+iSS = t >= 5*60 & t < sim.unknownStepTime; % after the initial transient
 for c = 1:numel(resSto)
     e   = r - resSto(c).h(1:2,:);
-    IAE = sum(abs(e), 2)*Ts/60;
+    IAE = sum(abs(e), 2)*Ts;
     sdE = std(e(:, iSS), 0, 2);
     TV  = mean(abs(diff(resSto(c).u, 1, 2)), 2);
     resSto(c).metrics = [IAE.' sdE.' TV.'];
-    fprintf('%-4s | %6.1f %6.1f | %6.2f %6.2f | %6.1f %6.1f\n', resSto(c).name, resSto(c).metrics);
+    fprintf('%-4s | %6.0f %6.0f | %6.2f %6.2f | %6.1f %6.1f\n', resSto(c).name, resSto(c).metrics);
 end
-fprintf('(IAE [cm min]; sd_e: std of e over 0-5 min [cm]; TV = mean|du_k| [cm^3/s])\n\n');
+fprintf('(IAE [cm s]; sd_e: std of e over 5-10 min [cm]; TV = mean|du_k| [cm^3/s])\n\n');
+
+%% Effect of the rate limit (stochastic case, same realisation)
+fprintf('Stochastic case without the rate limit, pump range only\n');
+for c = 1:numel(ctrl)
+    s = simulateClosedLoop(ctrl(c), x0, us, t, r, d, v, uMin, uMax, Inf(2,1), p);
+    fprintf('%-4s | %6.0f %6.0f\n', s.name, sum(abs(r - s.h(1:2,:)), 2)*Ts);
+end
+fprintf('(IAE [cm s])\n\n');
+
+%% Monte Carlo simulation with the seeds of Chapter 11
+% Initial levels, disturbances and measurement noise vary between the runs.
+if RUN_MONTE_CARLO
+    nRuns = sim.monteCarloRuns;
+    if ~isempty(MONTE_CARLO_RUNS), nRuns = MONTE_CARLO_RUNS; end
+    nCtrl = numel(ctrl);
+    iaeMC = zeros(nRuns, 2, nCtrl);
+    tStart = tic;
+    parfor n = 1:nRuns
+        [x0n, dn, vn] = drawScenario(sim.randomSeed + n - 1, xs, hs, ds, sim, pCL, p);
+        iaeRun = zeros(1, 2, nCtrl);
+        for c = 1:nCtrl
+            s = simulateClosedLoop(ctrl(c), x0n, us, t, r, dn, vn, uMin, uMax, duMax, p); %#ok<PFBNS>
+            iaeRun(1, :, c) = sum(abs(r - s.h(1:2,:)), 2).'*Ts;
+        end
+        iaeMC(n, :, :) = iaeRun;
+    end
+    fprintf('Monte Carlo, %d runs per controller (%.0f s)\n', nRuns, toc(tStart));
+    for c = 1:nCtrl
+        fprintf('%-4s | %5.0f +- %3.0f | %5.0f +- %3.0f\n', ctrl(c).name, ...
+                mean(iaeMC(:,1,c)), std(iaeMC(:,1,c)), mean(iaeMC(:,2,c)), std(iaeMC(:,2,c)));
+    end
+    fprintf('(IAE [cm s], mean +- standard deviation, tank 1 | tank 2)\n\n');
+    if ~exist('figures', 'dir'), mkdir('figures'); end
+    save(fullfile('figures', 'P3_monte_carlo.mat'), 'iaeMC', 'ctrl');
+end
 
 %% Figures
 col = [0.0000 0.4470 0.7410; 0.8500 0.3250 0.0980; 0.4660 0.6740 0.1880];
@@ -160,13 +197,13 @@ for c = 1:numel(resSto)
         sprintf('Problem 3: %s-Controller - Closed Loop', resSto(c).name), ...
         fullfile(outDir, sprintf('P3_%s.png', resSto(c).name)));
 end
-plotComparison(t, r, resDet, col, [0 40], ...
+plotComparison(t, r, resDet, col, [0 30], ...
     'Problem 3: P, PI and PID - Deterministic Model', ...
     fullfile(outDir, 'P3_comparison_deterministic.png'));
-plotComparison(t, r, resDet, col, [4 20], ...
+plotComparison(t, r, resDet, col, [9 25], ...
     'Problem 3: P, PI and PID - Setpoint Steps (Deterministic)', ...
     fullfile(outDir, 'P3_comparison_zoom.png'));
-plotComparison(t, r, resSto, col, [0 40], ...
+plotComparison(t, r, resSto, col, [0 30], ...
     'Problem 3: P, PI and PID - Stochastic Model', ...
     fullfile(outDir, 'P3_comparison_stochastic.png'));
 plotUpperTanks(t, resDet, col, fullfile(outDir, 'P3_upper_tanks.png'));
@@ -174,7 +211,24 @@ plotUpperTanks(t, resDet, col, fullfile(outDir, 'P3_upper_tanks.png'));
 %% ------------------------------------------------------------------------
 %  Local functions
 %  ------------------------------------------------------------------------
-function s = simulateClosedLoop(c, x0, ubar, t, r, d, v, uMin, uMax, p)
+function [x0, d, v] = drawScenario(seed, xs, hs, ds, sim, pCL, p)
+    % Random initial levels, disturbances and measurement noise, drawn in the
+    % same order as in runClosedLoopSimulation.m (identical for equal seeds).
+    st = RandStream('mt19937ar', 'Seed', seed);
+    x0 = max(xs + p.rho*p.A.*(sim.initialHeightStdFraction*hs.*randn(st, 4, 1)), 0);
+    d  = zeros(2, sim.N);
+    d(:,1) = ds + sim.initialDisturbanceStd.*randn(st, 2, 1);
+    rng(seed, 'twister');
+    v  = chol(pCL.measurementCovariance, 'lower')*randn(2, sim.N);
+    w  = randn(2, sim.N - 1);
+    phi  = exp(-pCL.disturbanceRate*sim.Ts);   % exact discretisation of the mean-reverting model
+    sigD = pCL.disturbanceSigma.*sqrt((1 - phi.^2)./(2*pCL.disturbanceRate));
+    for kk = 1:sim.N-1
+        d(:,kk+1) = ds + phi.*(d(:,kk) - ds) + sigD.*w(:,kk);
+    end
+end
+
+function s = simulateClosedLoop(c, x0, ubar, t, r, d, v, uMin, uMax, duMax, p)
     % Discrete-time decentralised control of the continuous nonlinear plant.
     % Inputs and disturbances are held constant over each sample (ZOH).
     N  = numel(t);
@@ -184,11 +238,16 @@ function s = simulateClosedLoop(c, x0, ubar, t, r, d, v, uMin, uMax, p)
     y  = zeros(2, N);
     u  = zeros(2, N);
     st = struct('I', [0;0], 'D', [0;0], 'yPrev', []);
+    uPrev = ubar;
     opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-6);
     for kk = 1:N
         h(:,kk) = x./(p.rho*p.A);
         y(:,kk) = h(1:2,kk) + v(:,kk);
-        [u(:,kk), st] = pidControl(r(:,kk), y(:,kk), st, c, ubar, uMin, uMax, Ts);
+        % The rate limit narrows the pump range, so it also enters the anti-windup
+        lo = max(uMin, uPrev - duMax);
+        hi = min(uMax, uPrev + duMax);
+        [u(:,kk), st] = pidControl(r(:,kk), y(:,kk), st, c, ubar, lo, hi, Ts);
+        uPrev = u(:,kk);
         if kk < N
             [~, X] = ode45(@(tt, xx) modifiedFourTank(xx, u(:,kk), d(:,kk), p), ...
                            [t(kk) t(kk+1)], x, opts);
@@ -198,15 +257,15 @@ function s = simulateClosedLoop(c, x0, ubar, t, r, d, v, uMin, uMax, p)
     s = struct('name', c.name, 'h', h, 'y', y, 'u', u, 'metrics', []);
 end
 
-function m = trackingMetrics(t, r, s)
+function m = trackingMetrics(t, r, s, tStep1, tStep2)
     % Tracking and regulation metrics of a deterministic closed-loop run.
     Ts  = t(2) - t(1);
     tm  = t/60;
     e   = r - s.h(1:2,:);
-    IAE = sum(abs(e), 2)*Ts/60;
-    iR1 = tm >= 5 & tm < 15;
+    IAE = sum(abs(e), 2)*Ts;
+    iR1 = tm >= tStep1 & tm < tStep2;
     h1  = s.h(1, iR1);
-    t1  = tm(iR1) - 5;
+    t1  = tm(iR1) - tStep1;
     dr  = r(1, find(iR1, 1)) - r(1, find(iR1, 1) - 1);
     h10 = s.h(1, find(iR1, 1) - 1);
     i90 = find(h1 - h10 >= 0.9*dr, 1);
@@ -215,8 +274,8 @@ function m = trackingMetrics(t, r, s)
     if ~isempty(i90), t90 = t1(i90); end
     if isempty(out), ts = 0; elseif out < numel(t1), ts = t1(out + 1); end
     if abs(e(1, find(iR1, 1, 'last'))) > 0.05*abs(dr), ts = NaN; end
-    e1  = e(1, find(tm < 15, 1, 'last'));
-    e2  = e(2, find(tm < 25, 1, 'last'));
+    e1  = e(1, find(tm < tStep2, 1, 'last'));
+    e2  = e(2, find(tm < tStep2, 1, 'last'));
     eD  = e(:, end);
     dh2 = max(abs(e(2, iR1)));
     m   = [IAE.' t90 ts e1 e2 eD.' dh2];
@@ -305,7 +364,7 @@ function z = transmissionZeros(A, B, C)
 end
 
 function plotLoops(t, r, s, c, ttl, file)
-    fig = figure('Position', [100 100 900 750]);
+    fig = figure('Position', [100 100 900 750]); theme(fig, 'light');
     tm  = t/60;
     for j = 1:2
         subplot(3,2,j); hold on; grid on; box on;
@@ -330,11 +389,11 @@ function plotLoops(t, r, s, c, ttl, file)
         title(sprintf('Tracking error, tank %d', j));
     end
     sgtitle(ttl);
-    print(fig, file, '-dpng', '-r200');
+    exportgraphics(fig, file, 'Resolution', 200);
 end
 
 function plotComparison(t, r, res, col, win, ttl, file)
-    fig = figure('Position', [100 100 900 750]);
+    fig = figure('Position', [100 100 900 750]); theme(fig, 'light');
     tm  = t/60;
     for j = 1:2
         subplot(3,2,j); hold on; grid on; box on;
@@ -365,11 +424,11 @@ function plotComparison(t, r, res, col, win, ttl, file)
         title(sprintf('Tracking error, tank %d', j));
     end
     sgtitle(ttl);
-    print(fig, file, '-dpng', '-r200');
+    exportgraphics(fig, file, 'Resolution', 200);
 end
 
 function plotDisturbances(t, dBar, d, file)
-    fig = figure('Position', [100 100 900 450]);
+    fig = figure('Position', [100 100 900 450]); theme(fig, 'light');
     tm  = t/60;
     c   = [0.0000 0.4470 0.7410; 0.8500 0.3250 0.0980];
     for j = 1:2
@@ -379,12 +438,12 @@ function plotDisturbances(t, dBar, d, file)
         xlabel('Time [min]'); ylabel(sprintf('F_%d [cm^3/s]', j+2));
         if j == 1, legend({'realisation d_k', 'mean'}, 'Location', 'northwest'); end
     end
-    sgtitle('Problem 3: Piecewise-Constant Disturbance Flows');
-    print(fig, file, '-dpng', '-r200');
+    sgtitle('Problem 3: Disturbance Flows (Chapter 11 Scenario)');
+    exportgraphics(fig, file, 'Resolution', 200);
 end
 
 function plotUpperTanks(t, res, col, file)
-    fig = figure('Position', [100 100 900 380]);
+    fig = figure('Position', [100 100 900 380]); theme(fig, 'light');
     tm  = t/60;
     for j = 1:2
         subplot(1,2,j); hold on; grid on; box on;
@@ -396,5 +455,5 @@ function plotUpperTanks(t, res, col, file)
         if j == 1, legend({res.name}, 'Location', 'northwest'); end
     end
     sgtitle('Problem 3: Upper Tank Levels Under P, PI and PID Control');
-    print(fig, file, '-dpng', '-r200');
+    exportgraphics(fig, file, 'Resolution', 200);
 end
